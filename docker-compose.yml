@@ -121,7 +121,10 @@ services:
     entrypoint: ["/bin/sh", "/mari/start.sh"]
     env_file: .env
     volumes:
-      - seaweed-data:/data
+      # Media archive. Default: a Docker volume. Production: set
+      # MARI_STORAGE_PATH to a host directory, e.g. an NFS export mounted at
+      # /mnt/mari-storage (see docs/storage.md).
+      - ${MARI_STORAGE_PATH:-seaweed-data}:/data
       - ./docker/seaweedfs/start.sh:/mari/start.sh:ro
     networks: [mari]
 

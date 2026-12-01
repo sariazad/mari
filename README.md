@@ -356,6 +356,9 @@ docker compose exec app php artisan scout:import "App\Models\Item"
 - `MARI_MEDIA_SECRET`: يبطل كل روابط الوسائط الحالية فورًا (يعيد المستخدمون تحميل الصفحة).
 - `MARI_INTERNAL_TOKEN`: أعد تشغيل `nginx` و`app` معًا.
 
+**التخزين على NFS / NFS storage**
+- `MARI_STORAGE_PATH` يحدد مكان الأرشيف (مثل مجلد NFS على خادم التخزين). التفاصيل في [`docs/storage.md`](docs/storage.md).
+
 **الصحة / Health**
 - `GET /up` (Laravel)، `make ps`، `make horizon-status`.
 
