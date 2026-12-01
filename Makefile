@@ -69,6 +69,8 @@ demo:
 	$(EXEC) php artisan mari:demo-video
 
 test:
+	# Always rebuild: `compose run` reuses a stale image otherwise.
+	$(COMPOSE) -f docker-compose.yml -f docker-compose.test.yml --profile test build test
 	$(COMPOSE) -f docker-compose.yml -f docker-compose.test.yml --profile test run --rm test
 
 shell:
