@@ -16,6 +16,11 @@ services:
       QUEUE_CONNECTION: sync
       CACHE_STORE: array
       SESSION_DRIVER: array
+      SCOUT_QUEUE: "false"
+      MARI_MEDIA_SECRET: test-media-secret
+      MARI_INTERNAL_TOKEN: test-internal-token
+      MARI_ENCODER: x264
+      MARI_X264_PRESET: ultrafast
     volumes:
       - ./tests:/var/www/html/tests:ro
       - ./app:/var/www/html/app:ro
