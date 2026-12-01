@@ -1,0 +1,14 @@
+# Keep Unix line endings for everything that runs inside Linux containers,
+# even when the repo is cloned on Windows (core.autocrlf=true).
+* text=auto eol=lf
+*.sh text eol=lf
+*.ps1 text eol=crlf
+Makefile text eol=lf
+Dockerfile text eol=lf
+*.template text eol=lf
+artisan text eol=lf
+
+*.png binary
+*.jpg binary
+*.woff binary
+*.woff2 binary
