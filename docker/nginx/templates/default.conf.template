@@ -1,0 +1,130 @@
+# Rendered by the nginx image at start-up (envsubst replaces ${MARI_*} only).
+
+proxy_cache_path /var/cache/nginx/media levels=1:2 keys_zone=media:64m max_size=${MARI_NGINX_CACHE_SIZE} inactive=7d use_temp_path=off;
+
+# Manifests change when a video is re-packaged (preview -> full ladder), so
+# they are never cached; segments and thumbnails are immutable.
+map $uri $mari_media_nocache {
+    ~\.(m3u8|mpd|vtt)$ 1;
+    default 0;
+}
+
+upstream mari_php {
+    server app:9000;
+}
+
+server {
+    listen 80 default_server;
+    server_name _;
+
+    root /var/www/html/public;
+    index index.php;
+    charset utf-8;
+    client_max_body_size 64m;
+
+    resolver 127.0.0.11 valid=30s ipv6=off;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+
+    # --- Resumable uploads (tus) -------------------------------------------
+    location /files/ {
+        proxy_pass http://tusd:1080;
+        proxy_http_version 1.1;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        client_max_body_size 0;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+
+    # --- Signed media delivery ---------------------------------------------
+    # /media/{token}/{expires}/{assetUlid}/{path}
+    # token = base64url(md5("{expires}{assetUlid} {secret}"))
+    location ~ "^/media/(?<mtoken>[A-Za-z0-9_-]{22})/(?<mexp>[0-9]{9,12})/(?<mulid>[0-9a-hjkmnp-tv-z]{26})/(?<mpath>[A-Za-z0-9_][A-Za-z0-9_./-]*)$" {
+        secure_link $mtoken,$mexp;
+        secure_link_md5 "$mexp$mulid ${MARI_MEDIA_SECRET}";
+        if ($secure_link = "") { return 403; }
+        if ($secure_link = "0") { return 410; }
+        if ($mpath ~ "\.\.") { return 400; }
+
+        limit_except GET HEAD { deny all; }
+
+        proxy_pass http://seaweedfs:8333/renditions/$mulid/$mpath;
+        proxy_http_version 1.1;
+        proxy_set_header Host seaweedfs:8333;
+        proxy_set_header Authorization "";
+        proxy_set_header Cookie "";
+
+        proxy_cache media;
+        proxy_cache_key "$mulid/$mpath";
+        proxy_cache_valid 200 206 30d;
+        proxy_cache_valid 404 10s;
+        proxy_cache_lock on;
+        proxy_cache_bypass $mari_media_nocache;
+        proxy_no_cache $mari_media_nocache;
+
+        proxy_ignore_headers Set-Cookie;
+        proxy_hide_header Set-Cookie;
+        proxy_hide_header x-amz-request-id;
+        proxy_hide_header x-amz-id-2;
+        proxy_hide_header Server;
+
+        add_header X-Cache $upstream_cache_status always;
+        add_header Access-Control-Allow-Origin * always;
+    }
+
+    # Internal endpoints are never reachable from outside.
+    location /internal/ {
+        return 404;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.php?$query_string;
+    }
+
+    location = /favicon.ico { access_log off; log_not_found off; }
+    location = /robots.txt  { access_log off; log_not_found off; }
+
+    location ~ \.php$ {
+        fastcgi_pass mari_php;
+        fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+        fastcgi_param HTTP_X_MARI_INTERNAL "";
+        include fastcgi_params;
+        fastcgi_hide_header X-Powered-By;
+        fastcgi_read_timeout 120s;
+        fastcgi_buffers 16 32k;
+        fastcgi_buffer_size 64k;
+    }
+
+    location ~ /\.(?!well-known).* {
+        deny all;
+    }
+}
+
+# --- Internal-only server (tusd hooks). Port 8081 is NOT published. --------
+server {
+    listen 8081;
+    server_name _;
+    root /var/www/html/public;
+
+    location /internal/ {
+        try_files $uri /index.php?$query_string;
+    }
+
+    location ~ \.php$ {
+        fastcgi_pass mari_php;
+        fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+        fastcgi_param HTTP_X_MARI_INTERNAL "${MARI_INTERNAL_TOKEN}";
+        include fastcgi_params;
+        fastcgi_read_timeout 300s;
+    }
+
+    location / {
+        return 404;
+    }
+}

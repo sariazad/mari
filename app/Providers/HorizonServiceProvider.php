@@ -1,0 +1,25 @@
+<?php
+
+namespace App\Providers;
+
+use App\Models\User;
+use Illuminate\Support\Facades\Gate;
+use Laravel\Horizon\HorizonApplicationServiceProvider;
+
+class HorizonServiceProvider extends HorizonApplicationServiceProvider
+{
+    public function boot(): void
+    {
+        parent::boot();
+    }
+
+    /**
+     * Only back-office staff can open /horizon (linked from Filament).
+     */
+    protected function gate(): void
+    {
+        Gate::define('viewHorizon', function (?User $user = null) {
+            return $user?->isStaff() ?? false;
+        });
+    }
+}

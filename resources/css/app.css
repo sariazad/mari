@@ -1,0 +1,73 @@
+@import 'tailwindcss';
+
+@source '../views';
+@source '../js';
+
+@theme inline {
+    --font-sans: 'IBM Plex Sans Arabic', ui-sans-serif, system-ui, 'Segoe UI', Tahoma, sans-serif;
+    --color-brand: var(--mari-brand);
+    --color-accent: var(--mari-accent);
+}
+
+:root {
+    --mari-brand: #0b4a7d;
+    --mari-accent: #1f8a70;
+}
+
+html {
+    -webkit-text-size-adjust: 100%;
+}
+
+body {
+    font-feature-settings: 'kern';
+}
+
+/* Arabic text reads better with a little more line height. */
+[lang='ar'] body {
+    line-height: 1.75;
+}
+
+.mari-card {
+    @apply overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200 transition hover:shadow-md;
+}
+
+.mari-chip {
+    @apply inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700;
+}
+
+/* --- Player ------------------------------------------------------------ */
+/* The player chrome stays LTR (timeline runs left-to-right, as on every
+   major platform); everything around it is RTL. */
+.mari-player-shell {
+    direction: ltr;
+}
+
+.mari-player-shell .video-js {
+    border-radius: 1rem;
+    overflow: hidden;
+    font-family: var(--font-sans);
+}
+
+.mari-player-shell .vjs-big-play-button {
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    border-radius: 9999px;
+    width: 2.4em;
+    height: 2.4em;
+    line-height: 2.3em;
+    background-color: color-mix(in oklab, var(--mari-brand) 85%, transparent);
+    border: 0;
+}
+
+.mari-thumb {
+    position: absolute;
+    bottom: 3.2em;
+    display: none;
+    pointer-events: none;
+    border: 2px solid #fff;
+    border-radius: 6px;
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.4);
+    background-repeat: no-repeat;
+    z-index: 5;
+}

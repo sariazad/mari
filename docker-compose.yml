@@ -1,0 +1,173 @@
+name: mari
+
+x-app: &app
+  image: ${MARI_IMAGE:-ksu/mari-app:latest}
+  build:
+    context: .
+    target: app
+  env_file: .env
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    seaweedfs:
+      condition: service_started
+    meilisearch:
+      condition: service_started
+  networks: [mari]
+
+services:
+
+  # PHP-FPM: web requests, runs migrations + bucket setup on start.
+  app:
+    <<: *app
+    environment:
+      MARI_ROLE: app
+    volumes:
+      - scratch:/scratch
+
+  # Horizon: ingest, ai and default queues (+ Horizon dashboard metrics).
+  horizon:
+    <<: *app
+    command: ["php", "artisan", "horizon"]
+    environment:
+      MARI_ROLE: worker
+      MARI_WORKER_ROLES: ingest,ai,default
+    volumes:
+      - scratch:/scratch
+    depends_on:
+      app:
+        condition: service_started
+
+  # Transcoder: the transcode queue only. Scale horizontally with
+  #   docker compose up -d --scale transcoder=3
+  # or run this same image on another host pointing at the same Redis/DB/S3.
+  transcoder:
+    <<: *app
+    command: ["php", "artisan", "horizon"]
+    environment:
+      MARI_ROLE: worker
+      MARI_WORKER_ROLES: transcode
+    volumes:
+      - scratch:/scratch
+    depends_on:
+      app:
+        condition: service_started
+
+  # Scheduler (fixity checks in phase 2, horizon snapshots, cleanups).
+  scheduler:
+    <<: *app
+    command: ["php", "artisan", "schedule:work"]
+    environment:
+      MARI_ROLE: worker
+    depends_on:
+      app:
+        condition: service_started
+
+  nginx:
+    image: ${MARI_WEB_IMAGE:-ksu/mari-web:latest}
+    build:
+      context: .
+      target: web
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "${MARI_HTTP_PORT:-8080}:80"
+    volumes:
+      - nginx-cache:/var/cache/nginx/media
+    depends_on:
+      - app
+      - tusd
+      - seaweedfs
+    networks: [mari]
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-mari}
+      POSTGRES_USER: ${DB_USERNAME:-mari}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-mari} -d ${DB_DATABASE:-mari}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [mari]
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [mari]
+
+  # S3-compatible object storage. Swap for MinIO/Ceph by changing
+  # MARI_S3_ENDPOINT/KEY/SECRET — the application only speaks S3.
+  seaweedfs:
+    image: ${SEAWEEDFS_IMAGE:-chrislusf/seaweedfs:4.56}
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/mari/start.sh"]
+    env_file: .env
+    volumes:
+      - seaweed-data:/data
+      - ./docker/seaweedfs/start.sh:/mari/start.sh:ro
+    networks: [mari]
+
+  tusd:
+    image: ${TUSD_IMAGE:-tusproject/tusd:v2.10.4}
+    restart: unless-stopped
+    environment:
+      AWS_ACCESS_KEY_ID: ${MARI_S3_KEY}
+      AWS_SECRET_ACCESS_KEY: ${MARI_S3_SECRET}
+      AWS_REGION: ${MARI_S3_REGION:-us-east-1}
+    command:
+      - -host=0.0.0.0
+      - -port=1080
+      - -base-path=/files/
+      - -behind-proxy
+      - -s3-bucket=${MARI_BUCKET_UPLOADS:-uploads}
+      - -s3-endpoint=http://seaweedfs:8333
+      - -s3-object-prefix=tus/
+      - -max-size=${MARI_UPLOAD_MAX_BYTES:-214748364800}
+      - -hooks-http=http://nginx:8081/internal/tus-hooks
+      - -hooks-enabled-events=pre-create,post-finish
+      - -hooks-http-retry=3
+      - -hooks-http-backoff=2s
+    depends_on:
+      - seaweedfs
+    networks: [mari]
+
+  meilisearch:
+    image: ${MEILISEARCH_IMAGE:-getmeili/meilisearch:v1.59.0}
+    restart: unless-stopped
+    environment:
+      MEILI_MASTER_KEY: ${MEILISEARCH_KEY:?set MEILISEARCH_KEY in .env}
+      MEILI_ENV: production
+      MEILI_NO_ANALYTICS: "true"
+    volumes:
+      - meili-data:/meili_data
+    networks: [mari]
+
+networks:
+  mari:
+    driver: bridge
+
+volumes:
+  postgres-data:
+  redis-data:
+  seaweed-data:
+  meili-data:
+  nginx-cache:
+  scratch:

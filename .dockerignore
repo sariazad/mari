@@ -1,0 +1,13 @@
+.git
+.env
+node_modules
+vendor
+public/build
+public/hot
+storage/logs/*
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+dist
+*.tar
+*.tar.gz

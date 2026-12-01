@@ -1,0 +1,71 @@
+{
+    "name": "ksu/mari",
+    "type": "project",
+    "description": "مرئي (Mar'i) — King Saud University media & archive platform",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.3",
+        "ext-intl": "*",
+        "ext-pcntl": "*",
+        "aws/aws-sdk-php": "^3.300",
+        "filament/filament": "^4.0",
+        "laravel/framework": "^12.0",
+        "laravel/horizon": "^5.30",
+        "laravel/scout": "^10.13",
+        "laravel/tinker": "^2.10",
+        "league/flysystem-aws-s3-v3": "^3.29",
+        "livewire/livewire": "^3.6",
+        "meilisearch/meilisearch-php": "^1.11",
+        "http-interop/http-factory-guzzle": "^1.2",
+        "spatie/laravel-activitylog": "^4.10",
+        "spatie/laravel-permission": "^6.16",
+        "symfony/process": "^7.2"
+    },
+    "require-dev": {
+        "fakerphp/faker": "^1.24",
+        "laravel/pint": "^1.20",
+        "mockery/mockery": "^1.6",
+        "nunomaduro/collision": "^8.6",
+        "phpunit/phpunit": "^11.5"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\": "app/",
+            "Database\\Factories\\": "database/factories/",
+            "Database\\Seeders\\": "database/seeders/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "post-autoload-dump": [
+            "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
+            "@php artisan package:discover --ansi"
+        ],
+        "post-update-cmd": [
+            "@php artisan vendor:publish --tag=laravel-assets --ansi --force"
+        ],
+        "test": [
+            "@php artisan config:clear --ansi",
+            "@php artisan test"
+        ]
+    },
+    "extra": {
+        "laravel": {
+            "dont-discover": []
+        }
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "preferred-install": "dist",
+        "sort-packages": true,
+        "allow-plugins": {
+            "php-http/discovery": true
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

@@ -1,0 +1,29 @@
+# Test runner: same image plus dev dependencies, against the mari_test DB.
+#   make test
+services:
+  test:
+    image: ksu/mari-test:latest
+    build:
+      context: .
+      target: test
+    env_file: .env
+    environment:
+      APP_ENV: testing
+      MARI_ROLE: test
+      MARI_AUTO_MIGRATE: "false"
+      DB_DATABASE: ${DB_DATABASE:-mari}_test
+      SCOUT_DRIVER: collection
+      QUEUE_CONNECTION: sync
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+    volumes:
+      - ./tests:/var/www/html/tests:ro
+      - ./app:/var/www/html/app:ro
+    command: ["php", "artisan", "test"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks: [mari]
+    profiles: [test]
