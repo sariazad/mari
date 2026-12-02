@@ -311,7 +311,10 @@ CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit_log BEGIN SE
 export function openDb(file = config.dbFile) {
     if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
     const db = new DatabaseSync(file);
-    db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;');
+    // مهلة الانتظار أولاً: عملية أخرى (الخادم وهو يبدأ، أو أمر CLI) قد تمسك القفل لحظياً
+    db.exec('PRAGMA busy_timeout = 15000;');
+    if (file !== ':memory:' && db.prepare('PRAGMA journal_mode').get().journal_mode !== 'wal') db.exec('PRAGMA journal_mode = WAL;');
+    db.exec('PRAGMA synchronous = NORMAL;');
     migrate(db);
     db.exec(SCHEMA);
     return db;
