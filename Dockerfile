@@ -1,82 +1,33 @@
-# syntax=docker/dockerfile:1.7
-#
-# One Dockerfile, three targets:
-#   app    — PHP-FPM + FFmpeg + Shaka Packager (also used for horizon/transcoder)
-#   web    — Nginx with the public/ directory baked in
-#
-ARG PHP_VERSION=8.3
-
-############################
-# Front-end assets
-############################
-FROM node:22-bookworm-slim AS assets
-WORKDIR /app
-COPY package.json package-lock.json* ./
-RUN if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
-COPY vite.config.js ./
-COPY resources ./resources
-RUN npm run build
-
-############################
-# PHP application
-############################
-FROM php:${PHP_VERSION}-fpm-bookworm AS app
-
-ARG SHAKA_VERSION=v3.9.3
-
-RUN apt-get update \
- && apt-get install -y --no-install-recommends \
-      ffmpeg curl ca-certificates git unzip util-linux $PHPIZE_DEPS \
-      libpq-dev libicu-dev libzip-dev libpng-dev libjpeg62-turbo-dev libfreetype6-dev \
- && docker-php-ext-configure gd --with-freetype --with-jpeg \
- && docker-php-ext-install -j"$(nproc)" pdo_pgsql pgsql intl zip gd bcmath pcntl exif opcache \
- && pecl install redis \
- && docker-php-ext-enable redis \
- && curl -fsSL -o /usr/local/bin/packager \
-      "https://github.com/shaka-project/shaka-packager/releases/download/${SHAKA_VERSION}/packager-linux-x64" \
- && chmod +x /usr/local/bin/packager \
- && rm -rf /var/lib/apt/lists/* /tmp/pear
-
-COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
-
-WORKDIR /var/www/html
-
-COPY composer.json composer.lock* ./
-RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist --no-interaction --no-progress
-
+# مرئي — صورة الإنتاج: Node 22 + ffmpeg + Shaka Packager في عملية واحدة. القاعدة في /data (قرص محلي)،
+# والوسائط في /media (مجلد NFS مركّب من خادم التخزين)، والعمل المؤقت للتحويل في /scratch (قرص محلي سريع).
+FROM node:22-bookworm-slim AS build
+WORKDIR /src
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
 COPY . .
-COPY --from=assets /app/public/build ./public/build
+RUN npm run build && npm prune --omit=dev
 
-RUN composer dump-autoload --optimize --no-dev \
- && APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= php artisan package:discover --ansi \
- && APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= php artisan filament:assets \
- && APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= php artisan livewire:publish --assets \
- && touch .env \
- && mkdir -p /scratch storage/app/private storage/app/public storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
- && chown -R www-data:www-data storage bootstrap/cache /scratch
-
-COPY docker/php/mari.ini /usr/local/etc/php/conf.d/zz-mari.ini
-COPY docker/php/www.conf /usr/local/etc/php-fpm.d/zz-mari.conf
-COPY docker/php/entrypoint.sh /usr/local/bin/mari-entrypoint
-RUN chmod +x /usr/local/bin/mari-entrypoint
-
-ENV MARI_SCRATCH=/scratch
-
-ENTRYPOINT ["mari-entrypoint"]
-CMD ["php-fpm"]
-
-############################
-# Dev/test image: adds dev dependencies (phpunit)
-############################
-FROM app AS test
-RUN composer install --prefer-dist --no-interaction --no-progress --no-scripts \
- && composer dump-autoload \
- && chown -R www-data:www-data vendor
-
-############################
-# Nginx front door
-############################
-FROM nginx:1.27-bookworm AS web
-COPY --from=app /var/www/html/public /var/www/html/public
-COPY docker/nginx/templates /etc/nginx/templates
-RUN mkdir -p /var/cache/nginx/media
+FROM node:22-bookworm-slim
+ARG SHAKA_VERSION=v3.9.3
+ENV NODE_ENV=production NODE_NO_WARNINGS=1 HOST=0.0.0.0 PORT=3000 DATA_DIR=/data MEDIA_DIR=/media SCRATCH_DIR=/scratch TRUST_PROXY=1
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ffmpeg ca-certificates curl tini \
+ && curl -fsSL -o /usr/local/bin/packager "https://github.com/shaka-project/shaka-packager/releases/download/${SHAKA_VERSION}/packager-linux-x64" \
+ && chmod +x /usr/local/bin/packager && packager --version \
+ && apt-get purge -y curl && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+# المستخدم بنفس UID/GID المالك لمجلد NFS (اضبطه عند البناء إن اختلف)
+ARG APP_UID=1000
+ARG APP_GID=1000
+RUN mkdir -p /data /media /scratch && chown -R ${APP_UID}:${APP_GID} /data /media /scratch
+COPY --from=build --chown=${APP_UID}:${APP_GID} /src/node_modules ./node_modules
+COPY --from=build --chown=${APP_UID}:${APP_GID} /src/dist ./dist
+COPY --chown=${APP_UID}:${APP_GID} package.json ./
+COPY --chown=${APP_UID}:${APP_GID} server ./server
+COPY --chown=${APP_UID}:${APP_GID} shared ./shared
+USER ${APP_UID}:${APP_GID}
+VOLUME ["/data", "/scratch"]
+EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD node -e "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+ENTRYPOINT ["/usr/bin/tini", "--"]
+CMD ["node", "--max-old-space-size=1024", "server/index.js"]

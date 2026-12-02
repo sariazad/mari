@@ -1,12 +1,10 @@
-# Optional overlay for hosts with an NVIDIA GPU (NVIDIA Container Toolkit
-# installed). Usage:
-#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
-# With MARI_ENCODER=auto the transcoder detects NVENC and falls back to
-# libx264 if the GPU is unavailable.
+# مرئي — تحويل بكرت NVIDIA (NVENC):  docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+# يتطلب NVIDIA Container Toolkit على الخادم. ENCODER=auto يكتشف NVENC تلقائياً ويرجع لـ x264 إن لم يتوفر.
 services:
-  transcoder:
+  app:
     environment:
-      NVIDIA_VISIBLE_DEVICES: all
+      ENCODER: auto
+      TRANSCODE_WORKERS: ${TRANSCODE_WORKERS:-3}
       NVIDIA_DRIVER_CAPABILITIES: compute,video,utility
     deploy:
       resources:

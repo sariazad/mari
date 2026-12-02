@@ -1,0 +1,58 @@
+// مرئي — الإعدادات من البيئة (ومن ملف .env اختياري بجانب package.json أو في المجلد الأعلى على الخادم).
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function loadEnv(file) {
+    if (!fs.existsSync(file)) return;
+    for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+        const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+        if (!m || process.env[m[1]] !== undefined) continue;
+        process.env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
+    }
+}
+loadEnv(path.join(ROOT, '.env'));
+loadEnv(path.join(ROOT, '..', '.env'));
+
+const env = process.env;
+const dataDir = env.DATA_DIR || path.join(ROOT, 'data');
+
+export const config = {
+    port: Number(env.PORT || 3000),
+    host: env.HOST || '0.0.0.0',
+    dataDir,
+    distDir: env.DIST_DIR || path.join(ROOT, 'dist'),
+    // يوقّع روابط الوسائط ويشفّر الحقول الحساسة. تغييره يُبطل الروابط والجلسات القائمة.
+    secret: env.APP_SECRET || (env.NODE_ENV === 'production' ? '' : 'dev-only-' + crypto.createHash('sha256').update(ROOT).digest('hex')),
+    publicUrl: (env.PUBLIC_URL || `http://localhost:${env.PORT || 3000}`).replace(/\/$/, ''),
+    dbFile: env.DB_FILE || '',
+    sessionIdleMinutes: Number(env.SESSION_IDLE_MINUTES || 720),
+    trustProxy: env.TRUST_PROXY !== '0',
+    seedDemo: env.SEED_DEMO === '1',
+
+    // الأرشيف: الأصول ومقاطع البث. على الخادم: مجلد NFS من خادم التخزين (مثل خوادم HARMAN).
+    mediaDir: env.MEDIA_DIR || path.join(dataDir, 'media'),
+    // عمل مؤقت للتحويل: قرص محلي سريع، لا يوضع على NFS.
+    scratchDir: env.SCRATCH_DIR || path.join(dataDir, 'scratch'),
+
+    ffmpeg: env.FFMPEG || 'ffmpeg',
+    ffprobe: env.FFPROBE || 'ffprobe',
+    packager: env.PACKAGER || 'packager',
+    encoder: env.ENCODER || 'auto', // auto | nvenc | x264
+    x264Preset: env.X264_PRESET || 'veryfast',
+    workers: {
+        transcode: Number(env.TRANSCODE_WORKERS || 2),
+        other: Number(env.OTHER_WORKERS || 1),
+    },
+    mediaTtlMinutes: Number(env.MEDIA_TTL_MINUTES || 240),
+    uploadMaxBytes: Number(env.UPLOAD_MAX_BYTES || 200 * 1024 ** 3),
+    noWorkers: env.NO_WORKERS === '1',
+};
+config.dbFile ||= path.join(config.dataDir, 'mari.sqlite');
+if (!config.secret) {
+    console.error('APP_SECRET مطلوب في الإنتاج (.env)');
+    process.exit(1);
+}
