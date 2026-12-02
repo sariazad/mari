@@ -29,6 +29,7 @@ export function makeDelivery(app) {
             dash: url(a.uid, `cmaf/${DASH_MANIFEST}`),
             poster: a.poster ? url(a.uid, a.poster) : null,
             thumbnails: a.sprite_vtt ? url(a.uid, a.sprite_vtt) : null,
+            captions: a.captions ? url(a.uid, a.captions) : null,
         };
     }
 

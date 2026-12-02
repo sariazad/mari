@@ -8,6 +8,7 @@ export const MODULES = [
     { key: 'pipeline', icon: 'cpu', path: '/app/pipeline' },
     { key: 'users', icon: 'shield', path: '/app/users' },
     { key: 'audit', icon: 'list', path: '/app/audit' },
+    { key: 'integrations', icon: 'link', path: '/app/integrations' },
 ];
 export const MODULE_KEYS = MODULES.map((m) => m.key).concat(['settings']);
 // approve = الاعتماد والنشر للعامة

@@ -4,6 +4,7 @@
 //         ↖──────────── failed (إعادة المحاولة) ←── أي حالة قيد المعالجة
 //
 // المهام: probe ← transcode (جودة لكل مهمة، الصغيرة أولاً) ← package(preview) ← package(final) ← enrich
+// وبعد الجاهزية (اختياري): transcribe — تفريغ الكلام بمزوّد الذكاء الاصطناعي، لا يغيّر حالة الملف.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -16,6 +17,7 @@ import { transcode, frame, sprite, spriteVtt } from '../media/ffmpeg.js';
 import { packageCmaf, HLS_MASTER, DASH_MANIFEST } from '../media/packager.js';
 import { copyDir } from '../media/paths.js';
 import { MediaError } from '../media/run.js';
+import { toVtt } from './integrations.js';
 
 export const TRANSITIONS = {
     uploaded: ['probing', 'failed'],
@@ -52,6 +54,7 @@ export function makePipeline(app) {
             return getAsset(assetId);
         });
         announce(after);
+        if (to === 'ready' || to === 'failed') app.notify?.asset(after, to);
         return after;
     }
 
@@ -79,6 +82,7 @@ export function makePipeline(app) {
             duration: a.duration, width: a.width, height: a.height, interlaced: !!a.interlaced, size: a.size,
             original_name: a.original_name, playable: !!a.playable_at, updated_at: a.updated_at,
             renditions: all(db, 'SELECT height, width, state, progress, encoder FROM renditions WHERE asset_id = ? ORDER BY height', a.id),
+            transcript_state: a.transcript_state || null, has_audio: !!a.has_audio,
         };
     }
 
@@ -209,8 +213,39 @@ export function makePipeline(app) {
             fs.rmSync(paths.scratch(a.uid), { recursive: true, force: true });
             transition(a.id, 'ready');
             app.catalog?.reindex(a.item_id);
+            if (a.has_audio && app.integrations?.aiConfig()?.transcribe_model && app.integrations.aiConfig().auto_transcribe) requestTranscript(a.id);
+        },
+
+        /** تفريغ صوتي ← ترجمة مصاحبة WebVTT + نص يدخل فهرس البحث. */
+        async transcribe(job, a) {
+            if (a.state !== 'ready' || !a.has_audio) return;
+            setTranscriptState(a.id, 'running');
+            const out = await app.integrations.transcribe(paths.original(a.uid, a.ext), { scratch: path.join(cfg.scratchDir, `${a.uid}-asr`) });
+            const rel = `captions/${out.language || 'ar'}.vtt`;
+            const dir = path.join(paths.renditionsDir(a.uid), 'captions');
+            fs.mkdirSync(dir, { recursive: true });
+            const file = path.join(paths.renditionsDir(a.uid), rel);
+            fs.writeFileSync(`${file}.tmp`, toVtt(out.cues));
+            fs.renameSync(`${file}.tmp`, file);
+            run(db, "UPDATE assets SET captions = ?, transcript = ?, transcript_state = 'done', updated_at = ? WHERE id = ?", out.cues.length ? rel : null, out.text.slice(0, 2_000_000) || null, now(), a.id);
+            app.catalog?.reindex(a.item_id);
+            const after = getAsset(a.id);
+            announce(after);
+            app.notify?.asset(after, 'transcribed');
         },
     };
+
+    function setTranscriptState(assetId, st) {
+        run(db, 'UPDATE assets SET transcript_state = ?, updated_at = ? WHERE id = ?', st, now(), assetId);
+        announce(getAsset(assetId));
+    }
+    /** يطلب تفريغاً صوتياً (مرة واحدة لكل ملف في الطابور). */
+    function requestTranscript(assetId) {
+        if (pendingJob(assetId, 'transcribe')) return false;
+        setTranscriptState(assetId, 'queued');
+        enqueue('transcribe', assetId, {}, { maxAttempts: 2 });
+        return true;
+    }
 
     /** بعد كل جودة: حزمة معاينة عند اكتمال الصغيرة، والحزمة النهائية عند اكتمال الكل. */
     function orchestrate(assetId) {
@@ -229,17 +264,19 @@ export function makePipeline(app) {
     const infoOf = (a) => ({ duration: a.duration, fps: a.fps, interlaced: !!a.interlaced, hasAudio: !!a.has_audio });
 
     /* ───────── العمّال ───────── */
-    const busy = { transcode: 0, other: 0 };
+    // ثلاثة مسارات: التحويل الثقيل، التفريغ الصوتي الطويل، والبقية (فحص/تحزيم/صور) حتى لا يحجب أحدها الآخر
+    const busy = { transcode: 0, asr: 0, other: 0 };
+    const LANE_SQL = "CASE type WHEN 'transcode' THEN 'transcode' WHEN 'transcribe' THEN 'asr' ELSE 'other' END";
     const inflight = new Set();
     const claim = db.prepare(`UPDATE jobs SET state = 'running', attempts = attempts + 1, started_at = datetime('now')
-        WHERE id = (SELECT id FROM jobs WHERE state = 'queued' AND run_after <= ? AND (type = 'transcode') = ? ORDER BY id LIMIT 1) RETURNING *`);
+        WHERE id = (SELECT id FROM jobs WHERE state = 'queued' AND run_after <= ? AND ${LANE_SQL} = ? ORDER BY id LIMIT 1) RETURNING *`);
 
     function tick() {
         if (cfg.noWorkers || stopped) return;
-        for (const lane of ['transcode', 'other']) {
-            const limit = lane === 'transcode' ? cfg.workers.transcode : cfg.workers.other;
+        for (const lane of ['transcode', 'asr', 'other']) {
+            const limit = cfg.workers[lane] ?? 1;
             while (busy[lane] < limit) {
-                const job = claim.get(Date.now(), lane === 'transcode' ? 1 : 0);
+                const job = claim.get(Date.now(), lane);
                 if (!job) break;
                 busy[lane]++;
                 const p = execute(job).finally(() => { busy[lane]--; inflight.delete(p); setImmediate(tick); });
@@ -261,7 +298,9 @@ export function makePipeline(app) {
                 run(db, "UPDATE jobs SET state = 'failed', finished_at = datetime('now'), error = ? WHERE id = ?", msg, job.id);
                 // فشل حزمة المعاينة لا يُفشل الملف: الحزمة النهائية تأتي بعد اكتمال كل الجودات
                 const previewOnly = job.type === 'package' && JSON.parse(job.payload || '{}').preview;
-                if (!(e instanceof TransitionError) && !previewOnly) failAsset(job.asset_id, `${job.type}: ${msg}`);
+                // فشل التفريغ لا يمس الملف الجاهز
+                if (job.type === 'transcribe') setTranscriptState(job.asset_id, 'failed');
+                else if (!(e instanceof TransitionError) && !previewOnly) failAsset(job.asset_id, `${job.type}: ${msg}`);
             }
             app.log({ level: 'warn', msg: `job ${job.id} ${job.type} failed (attempt ${job.attempts}/${job.max_attempts})`, error: msg });
         }
@@ -292,7 +331,7 @@ export function makePipeline(app) {
         }
     }
 
-    return { transition, failAsset, ingest, retry, enqueue, summary, start, stop, drain, tick, orchestrate };
+    return { transition, failAsset, ingest, retry, enqueue, summary, start, stop, drain, tick, orchestrate, requestTranscript };
 }
 
 function hashFile(file) {
@@ -337,7 +376,19 @@ export function registerPipeline(r, app) {
             transitions: all(db, 'SELECT from_state, to_state, reason, at FROM asset_transitions WHERE asset_id = ? ORDER BY id', a.id),
             jobs: all(db, 'SELECT id, type, state, attempts, max_attempts, error, started_at, finished_at FROM jobs WHERE asset_id = ? ORDER BY id DESC LIMIT 30', a.id),
             media: app.delivery.urlsFor(a),
+            transcript: a.transcript ? a.transcript.slice(0, 50_000) : null,
         };
+    });
+
+    r.post('/api/v1/assets/:id/transcribe', { tag: 'pipeline', summary: 'تفريغ صوتي للملف (يتطلب مزوّد ذكاء اصطناعي)' }, (ctx) => {
+        const a = assetOr404(ctx.params.id);
+        app.auth.need(ctx, 'items', 'update', { collectionId: a.collection_id });
+        if (!app.integrations.aiConfig()?.transcribe_model) httpFail(409, 'ai_off');
+        if (a.state !== 'ready') httpFail(409, 'transition');
+        if (!a.has_audio) httpFail(409, 'no_audio');
+        P.requestTranscript(a.id);
+        app.audit.record(app.auth.actorOf(ctx), 'assets.transcribe', 'assets', a.id);
+        return P.summary(one(db, 'SELECT * FROM assets WHERE id = ?', a.id));
     });
 
     r.put('/api/v1/assets/:id', { tag: 'pipeline', summary: 'تسمية الملف وترتيبه' }, async (ctx) => {

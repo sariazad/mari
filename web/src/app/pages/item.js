@@ -22,6 +22,7 @@ export default async function item({ root, params, can, ws, navigate, setTitle }
     const colls = await refOptions('collections', true);
     const schema = () => JSON.parse(colls.find((c) => c.value === it.collection_id)?.row?.field_schema || '[]');
     const canEdit = can('items', 'update');
+    const [ai, methods] = await Promise.all([api('ai/status').catch(() => ({})), api('/api/v1/auth/methods').catch(() => ({}))]);
     const head = h('div');
     const body = h('div');
     const cleanups = [];
@@ -76,7 +77,27 @@ export default async function item({ root, params, can, ws, navigate, setTitle }
             h('div', { style: { display: 'grid', gap: '16px', alignContent: 'start' } },
                 h('div.card', h('div.card-h', h('h2', t('item.custom')), h('span.small.muted', it.collection_id__label || '')), h('div.card-b', custom.empty ? h('div.muted.small', t('item.no_custom')) : custom.el)),
                 h('div.card', h('div.card-b', h('dl.kv', h('dt', t('f.uid')), h('dd.mono', it.uid), h('dt', t('f.workflow')), h('dd', badge('workflow', it.workflow)), h('dt', t('f.published_at')), h('dd', fmtDateTime(it.published_at)), h('dt', t('items.updated')), h('dd', fmtDateTime(it.updated_at))))))),
-        canEdit ? h('div.actions', { style: { marginTop: '16px' } }, h('button.btn.primary', { type: 'button', on: { click: save } }, icon('save'), t('common.save'))) : null);
+        canEdit ? h('div.actions', { style: { marginTop: '16px' } }, h('button.btn.primary', { type: 'button', on: { click: save } }, icon('save'), t('common.save')),
+            ai.suggest ? h('button.btn', { type: 'button', on: { click: suggest } }, icon('sparkles'), t('item.ai_suggest')) : null) : null);
+        async function suggest(e) {
+            const btn = e.currentTarget;
+            btn.disabled = true;
+            toast(t('item.ai_working'));
+            try {
+                const r = await post(`items/${id}/ai/suggest`);
+                const ar = h('textarea.textarea', { rows: 5 }, r.description_ar);
+                const en = h('textarea.textarea', { rows: 5, dir: 'ltr' }, r.description_en);
+                const use = await dialog({ title: t('item.ai_suggest'), size: 'wide', body: h('div', { style: { display: 'grid', gap: '12px' } }, h('div.hint-box', icon('sparkles'), t('item.ai_review')),
+                    h('div.field', h('label', t('f.description_ar')), ar), h('div.field', h('label', t('f.description_en')), en),
+                    r.keywords?.length ? h('div', h('div.label', { style: { marginBottom: '6px' } }, t('item.keywords')), h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } }, r.keywords.map((k) => h('span.chip', k)))) : null),
+                    footer: [{ label: t('common.cancel'), value: false }, { label: t('item.ai_apply'), kind: 'primary', value: true }] });
+                if (use) {
+                    const set = (name, v) => { const el = body.querySelector(`textarea[name=${name}]`); if (el && v) el.value = v; };
+                    set('description_ar', ar.value);
+                    set('description_en', en.value);
+                }
+            } catch (er) { toast(errText(er), 'bad'); } finally { btn.disabled = false; }
+        }
         if (!canEdit) body.querySelectorAll('input,select,textarea').forEach((x) => { x.disabled = true; });
     }
 
@@ -139,18 +160,20 @@ export default async function item({ root, params, can, ws, navigate, setTitle }
             a.poster ? h('img', { src: a.poster, alt: '', loading: 'lazy', style: { width: '100%', height: '100%', objectFit: 'cover' } }) : icon(failed ? 'alert' : 'film'));
         return h('div.card', h('div.card-b', { style: { display: 'flex', gap: '16px', alignItems: 'flex-start', flexWrap: 'wrap' } }, poster,
             h('div', { style: { flex: 1, minWidth: '240px' } },
-                h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } }, h('b', a.label || a.original_name), badge('asset_state', a.state), a.playable && a.state !== 'ready' ? h('span.badge.primary.plain', t('files.playable')) : null),
+                h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } }, h('b', a.label || a.original_name), badge('asset_state', a.state), a.playable && a.state !== 'ready' ? h('span.badge.primary.plain', t('files.playable')) : null, a.transcript_state ? badge('transcript_state', a.transcript_state) : null),
                 h('div.small.muted', [a.label ? a.original_name : null, fmtDur(a.duration), fmtRes(a), fmtBytes(a.size), a.interlaced ? t('files.interlaced') : null].filter((x) => x && x !== '—').join(' · ')),
                 steps, rend,
                 failed && a.failure_reason ? h('div.hint-box.bad', { style: { marginTop: '8px' } }, icon('alert'), h('div.small.mono', { style: { whiteSpace: 'pre-wrap', wordBreak: 'break-word' } }, String(a.failure_reason).slice(0, 600))) : null),
             h('div.actions',
                 h('button.btn.sm', { type: 'button', on: { click: () => assetDialog(a) } }, icon('info'), t('common.details')),
                 failed && can('pipeline', 'update') ? h('button.btn.sm.primary', { type: 'button', on: { click: () => retry(a) } }, icon('refresh'), t('files.retry')) : null,
+                ai.transcribe && canEdit && a.state === 'ready' && a.has_audio && !['queued', 'running'].includes(a.transcript_state) ? h('button.btn.sm', { type: 'button', on: { click: () => transcribe(a) } }, icon('message'), t('files.transcribe')) : null,
                 canEdit || can('items', 'delete') ? h('button.btn.sm.icon.ghost', { type: 'button', 'aria-label': t('common.more'), on: { click: (e) => popover(e.currentTarget, [
                     canEdit ? h('button', { type: 'button', on: { click: () => rename(a) } }, icon('edit'), t('files.rename')) : null,
                     can('items', 'delete') ? h('button', { type: 'button', on: { click: () => removeAsset(a) } }, icon('trash'), t('common.delete')) : null,
                 ]) } }, icon('more')) : null)));
     }
+    async function transcribe(a) { try { await post(`assets/${a.id}/transcribe`); toast(t('files.transcribe_started'), 'ok'); filesReload(); } catch (e) { toast(errText(e), 'bad'); } }
     async function retry(a) { try { await post(`assets/${a.id}/retry`); toast(t('common.saved'), 'ok'); } catch (e) { toast(errText(e), 'bad'); } }
     async function rename(a) {
         const label = h('input.input', { value: a.label || '', placeholder: t('files.label') });
@@ -170,7 +193,7 @@ export default async function item({ root, params, can, ws, navigate, setTitle }
             const box = h('div', loading());
             mount(box, () => api(`assets/${a.id}`), (d) => {
                 const stage = h('div', { style: { borderRadius: '10px', overflow: 'hidden', background: '#000', marginBottom: '16px' } });
-                if (d.media?.hls) createPlayer(stage, { src: d.media.hls, poster: d.media.poster }).then((p) => { player = p; stage.after(h('div', { style: { margin: '-8px 0 12px' } }, p.quality)); });
+                if (d.media?.hls) createPlayer(stage, { src: d.media.hls, poster: d.media.poster, captions: d.media.captions }).then((p) => { player = p; stage.after(h('div', { style: { margin: '-8px 0 12px' } }, p.quality)); });
                 return h('div',
                     d.media?.hls ? stage : null,
                     h('div.grid.g2',
@@ -183,6 +206,7 @@ export default async function item({ root, params, can, ws, navigate, setTitle }
                             h('dt', t('files.attempts')), h('dd.num', fmtNum(d.attempts)),
                             h('dt', t('files.sha256')), h('dd.mono.small', { style: { wordBreak: 'break-all' } }, d.sha256 || '—'))),
                         h('div', h('h3', { style: { marginBottom: '8px' } }, t('files.transitions')), h('div.list', d.transitions.map((x) => h('div.list-item', badge('asset_state', x.to_state), h('span.small.muted', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }, title: x.reason || '' }, x.reason || ''), h('span.small.faint.num', fmtDateTime(x.at))))))),
+                    d.transcript ? h('details', { style: { marginTop: '16px' } }, h('summary', { style: { cursor: 'pointer', fontWeight: 600 } }, t('files.transcript')), h('div.small', { style: { whiteSpace: 'pre-wrap', maxHeight: '260px', overflow: 'auto', marginTop: '8px', padding: '10px', background: 'var(--surface-2)', borderRadius: '8px', lineHeight: 1.9 } }, d.transcript)) : null,
                     d.jobs.length ? h('div', { style: { marginTop: '16px' } }, h('h3', { style: { marginBottom: '8px' } }, t('files.jobs')), h('div.tbl-wrap', h('table.tbl', h('tbody', d.jobs.map((j) => h('tr', h('td', opt('job_type', j.type)), h('td', badge('job_state', j.state)), h('td.small.num', `${fmtNum(j.attempts)}/${fmtNum(j.max_attempts)}`), h('td.small.mono', { style: { maxWidth: '360px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: j.error || '' }, j.error || ''))))))) : null);
             });
             void close;
@@ -206,8 +230,14 @@ export default async function item({ root, params, can, ws, navigate, setTitle }
             search.addEventListener('input', debounce(async () => {
                 const q = search.value.trim();
                 if (q.length < 2) return results.replaceChildren();
-                const r = await api('people-options', { query: { q } });
-                results.replaceChildren(...r.rows.filter((u) => !selected.some((s) => s.id === u.id)).map((u) => h('button.list-item', { type: 'button', style: { width: '100%', textAlign: 'start', background: 'none', border: 0, cursor: 'pointer' }, on: { click: () => { selected.push(u); savePeople(); } } }, icon('plus'), h('span', u.name), h('span.small.muted.mono', u.email))));
+                const [r, dir] = await Promise.all([api('people-options', { query: { q } }), methods.ldap ? api('directory/search', { query: { q } }).catch(() => ({ rows: [] })) : { rows: [] }]);
+                const row = (u, onPick, extra) => h('button.list-item', { type: 'button', style: { width: '100%', textAlign: 'start', background: 'none', border: 0, cursor: 'pointer' }, on: { click: onPick } }, icon('plus'), h('span', u.name), h('span.small.muted.mono', u.email), extra);
+                const local = r.rows.filter((u) => !selected.some((s) => s.id === u.id));
+                const fromDir = dir.rows.filter((d) => !local.some((u) => u.email === d.email) && !selected.some((s) => s.email === d.email));
+                results.replaceChildren(...local.map((u) => row(u, () => { selected.push(u); savePeople(); })),
+                    ...(fromDir.length ? [h('div.small.faint', { style: { padding: '6px 4px' } }, t('item.from_directory')), ...fromDir.map((d) => row(d, async () => {
+                        try { const u = await post('directory/provision', { email: d.email }); selected.push(u); toast(t('item.directory_added'), 'ok'); savePeople(); } catch (e) { toast(errText(e), 'bad'); }
+                    }, d.department ? h('span.small.faint', d.department) : null))] : []));
             }, 250));
             clear(people, h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '10px' } }, selected.length ? selected.map((u) => h('span.chip', u.name, canEdit ? h('button.icon-btn', { type: 'button', style: { width: '20px', height: '20px' }, 'aria-label': t('common.remove'), on: { click: () => { selected = selected.filter((x) => x.id !== u.id); savePeople(); } } }, icon('x')) : null)) : h('span.small.faint', t('common.none'))),
                 canEdit ? search : null, results);

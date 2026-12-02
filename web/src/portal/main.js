@@ -140,7 +140,7 @@ async function watch(main, uid) {
         player?.destroy();
         const part = d.parts[i];
         partsBox.querySelectorAll('.p-part').forEach((el, k) => el.classList.toggle('on', k === i));
-        player = await createPlayer(stage, { src: part.media.hls, poster: part.media.poster, onError: () => toast(t('portal.player_error'), 'bad') });
+        player = await createPlayer(stage, { src: part.media.hls, poster: part.media.poster, captions: part.media.captions, onError: () => toast(t('portal.player_error'), 'bad') });
         qualityBox.replaceChildren(h('label.small.muted', { style: { display: 'inline-flex', gap: '8px', alignItems: 'center' } }, t('portal.quality'), player.quality));
     };
     const partsBox = h('div.p-parts', d.parts.length > 1 ? d.parts.map((p, i) => h('button.p-part', { type: 'button', on: { click: () => play(i).then(() => player.video.play().catch(() => {})) } },

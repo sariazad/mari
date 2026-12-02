@@ -44,7 +44,7 @@ export function makeCatalog(app) {
             }
             if (data.expires_at && (data.published_at ?? before?.published_at) && data.expires_at <= (data.published_at ?? before.published_at)) fail(422, 'invalid', { errors: [{ field: 'expires_at', code: 'after_start' }] });
         },
-        afterSave(ctx, row) { reindex(row.id); app.hub?.publish(`item:${row.id}`, 'item', { id: row.id }); },
+        afterSave(ctx, row, before) { reindex(row.id); app.hub?.publish(`item:${row.id}`, 'item', { id: row.id }); if (!before) app.notify?.itemCreated(row.id); },
         beforeDelete(ctx, row) { if (one(db, 'SELECT id FROM assets WHERE item_id = ? LIMIT 1', row.id)) fail(409, 'has_files'); },
         afterDelete(row) { run(db, 'DELETE FROM items_fts WHERE rowid = ?', row.id); },
         decorate: (rows) => {
@@ -60,7 +60,9 @@ export function makeCatalog(app) {
         const i = one(db, 'SELECT i.*, c.name_ar c_ar, c.name_en c_en, c.field_schema FROM items i JOIN collections c ON c.id = i.collection_id WHERE i.id = ?', itemId);
         run(db, 'DELETE FROM items_fts WHERE rowid = ?', itemId);
         if (!i) return;
-        const body = normalizeArabic([i.title_ar, i.title_en, i.catalog_number, i.description_ar, i.description_en, searchableText(JSON.parse(i.field_schema || '[]'), JSON.parse(i.custom || '{}')), i.c_ar, i.c_en].filter(Boolean).join(' '));
+        // الكلام المفرَّغ من الملفات يدخل الفهرس: البحث يجد ما قيل في التسجيل لا ما كُتب عنه فقط
+        const spoken = all(db, 'SELECT transcript FROM assets WHERE item_id = ? AND transcript IS NOT NULL', itemId).map((x) => x.transcript).join(' ');
+        const body = normalizeArabic([i.title_ar, i.title_en, i.catalog_number, i.description_ar, i.description_en, searchableText(JSON.parse(i.field_schema || '[]'), JSON.parse(i.custom || '{}')), i.c_ar, i.c_en, spoken].filter(Boolean).join(' '));
         run(db, 'INSERT INTO items_fts (rowid, body) VALUES (?, ?)', itemId, body);
     }
     function reindexAll() {
@@ -82,6 +84,7 @@ export function makeCatalog(app) {
         run(db, 'UPDATE items SET workflow = ?, published_at = ?, updated_at = ? WHERE id = ?', to, published_at, nowIso(), it.id);
         app.audit.record(app.auth.actorOf(ctx), 'items.workflow', 'items', it.id, { workflow: it.workflow }, { workflow: to, published_at });
         app.hub?.publish(`item:${it.id}`, 'item', { id: it.id });
+        app.notify?.workflow(it.id, it.workflow, to, ctx.actor?.userId ?? null);
         return R.get(ctx, 'items', it.id);
     }
 
@@ -126,6 +129,7 @@ export function registerCatalog(r, app) {
         const token = randomToken(24);
         const id = Number(run(db, 'INSERT INTO share_links (item_id, token_hash, label, expires_at, created_by) VALUES (?,?,?,?,?)', it.id, sha256(token), String(b.label || '').slice(0, 120) || null, exp.toISOString(), ctx.actor.userId).lastInsertRowid);
         app.audit.record(app.auth.actorOf(ctx), 'items.share', 'items', it.id, null, { share_id: id, expires_at: exp.toISOString() });
+        app.notify?.shareCreated(it.id, { id, label: b.label || null, expires_at: exp.toISOString() });
         return { id, url: `${app.cfg.publicUrl}/s/${token}` };
     });
     r.del('/api/v1/shares/:id', { tag: 'items', summary: 'إلغاء رابط مشاركة' }, (ctx) => {

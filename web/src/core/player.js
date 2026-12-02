@@ -2,9 +2,11 @@
 import { h } from './dom.js';
 import { t } from './i18n.js';
 
-export async function createPlayer(container, { src, poster, onError } = {}) {
+export async function createPlayer(container, { src, poster, captions, onError } = {}) {
     const video = h('video', { controls: true, playsinline: true, preload: 'metadata', poster: poster || null, style: { width: '100%', display: 'block', background: '#000', aspectRatio: '16 / 9', borderRadius: 'inherit' } });
     const quality = h('select.select', { 'aria-label': t('portal.quality'), style: { width: 'auto', height: '30px', display: 'none' } });
+    // الترجمة المصاحبة من التفريغ الصوتي (WebVTT بنفس الرابط الموقّع)
+    if (captions) video.append(h('track', { kind: 'subtitles', src: captions, srclang: 'ar', label: t('portal.captions') }));
     container.replaceChildren(video);
     let hls = null;
     const mse = typeof window.MediaSource !== 'undefined' || typeof window.ManagedMediaSource !== 'undefined';

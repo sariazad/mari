@@ -16,6 +16,7 @@ const ROUTES = [
     [/^\/app\/pipeline(?:\/(\w+))?\/?$/, 'pipeline', () => import('./pages/pipeline.js')],
     [/^\/app\/users(?:\/(\w+))?\/?$/, 'users', () => import('./pages/users.js')],
     [/^\/app\/audit\/?$/, 'audit', () => import('./pages/audit.js')],
+    [/^\/app\/integrations\/?$/, 'integrations', () => import('./pages/integrations.js')],
     [/^\/app\/settings(?:\/(\w+))?\/?$/, 'settings', () => import('./pages/settings.js')],
     [/^\/app\/profile\/?$/, null, () => import('./pages/profile.js')],
 ];

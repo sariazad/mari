@@ -107,6 +107,8 @@ const TONE = {
     access_level: { public: 'ok', members: 'info', course: 'primary', people: 'warn', link: 'plain' },
     user_status: { active: 'ok', disabled: '', locked: 'bad' },
     job_state: { queued: '', running: 'info', done: 'ok', failed: 'bad' },
+    integration_status: { ok: 'ok', error: 'bad', unknown: '', disabled: '' },
+    transcript_state: { queued: '', running: 'info', done: 'primary', failed: 'bad' },
 };
 export function badge(kind, value, text) {
     if (value == null || value === '') return h('span.faint', '—');

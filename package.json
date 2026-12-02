@@ -17,6 +17,8 @@
         "seed": "node server/cli.js seed-demo"
     },
     "dependencies": {
+        "ldapts": "^8.2.0",
+        "nodemailer": "^7.0.13",
         "ws": "^8.18.0"
     },
     "devDependencies": {

@@ -16,6 +16,7 @@
 | البوابة | `/` · `/c/<مجموعة>` · `/v/<معرّف>` · `/search` | الجميع. المحتوى حسب مستوى الوصول |
 | لوحة التحكم | `/app` | الفريق: السجلات، المجموعات، مسار المعالجة، المستخدمون، التدقيق، الإعدادات |
 | الدخول | `/login` | حساب محلي + تحقق ثنائي (TOTP) |
+| التكاملات | `/app/integrations` | SSO، وActive Directory، والبريد، والرسائل النصية، وWebhooks، والذكاء الاصطناعي، والتقويم، ومفاتيح API |
 | توثيق الـ API | `/docs` · `/api/openapi.json` | OpenAPI 3.1 |
 
 ## التشغيل محلياً
@@ -62,7 +63,7 @@ sh install.sh mari.ksu.edu.sa /mnt/mari-storage
 
 ```sh
 node tests/lint.mjs     # كل نص في الواجهة مترجم، والقاموسان متطابقان
-npx vitest run          # الوحدات + الـ API + معالجة حقيقية بـ ffmpeg و Shaka
+npx vitest run          # الوحدات + الـ API + التكاملات (خوادم وهمية) + معالجة حقيقية بـ ffmpeg و Shaka
 ```
 
 اختبار المعالجة الطرفي يُتخطّى تلقائياً إذا لم تتوفر `ffmpeg` و`packager`.
@@ -72,6 +73,7 @@ npx vitest run          # الوحدات + الـ API + معالجة حقيقي�
 - [docs/architecture.md](docs/architecture.md): المكوّنات، ومسار المعالجة، والتسليم الموقّع، والصلاحيات.
 - [docs/workflows.md](docs/workflows.md): رقمنة شريط من المكتبة الفلمية حتى نشره، وسير العمل والأدوار.
 - [docs/storage.md](docs/storage.md): الوسائط على NFS بنفس أسلوب HARMAN.
+- [docs/integrations.md](docs/integrations.md): التكاملات، وأحداث Webhooks، والرفع الآلي بمفتاح API، والذكاء الاصطناعي داخل الشبكة.
 - [docs/decisions.md](docs/decisions.md): لماذا Node وSQLite ونظام الملفات، وما الذي تغيّر عن نسخة Laravel.
 
 ---

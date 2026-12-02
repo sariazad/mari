@@ -110,6 +110,7 @@ CREATE TABLE IF NOT EXISTS item_people (
 CREATE TABLE IF NOT EXISTS course_members (
     course_code TEXT NOT NULL,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    source TEXT NOT NULL DEFAULT 'manual',
     PRIMARY KEY (course_code, user_id)
 );
 
@@ -150,6 +151,9 @@ CREATE TABLE IF NOT EXISTS assets (
     preview_packaged INTEGER NOT NULL DEFAULT 0,
     poster TEXT,
     sprite_vtt TEXT,
+    captions TEXT,
+    transcript TEXT,
+    transcript_state TEXT,
     playable_at TEXT,
     ready_at TEXT,
     created_by INTEGER,
@@ -184,7 +188,7 @@ CREATE TABLE IF NOT EXISTS renditions (
 -- طابور المهام: يعمل داخل نفس العملية، وكل مهمة تشغّل ffmpeg/packager كعملية فرعية.
 CREATE TABLE IF NOT EXISTS jobs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    type TEXT NOT NULL CHECK (type IN ('probe','transcode','package','enrich')),
+    type TEXT NOT NULL CHECK (type IN ('probe','transcode','package','enrich','transcribe')),
     asset_id INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
     payload TEXT NOT NULL DEFAULT '{}',
     state TEXT NOT NULL DEFAULT 'queued' CHECK (state IN ('queued','running','done','failed')),
@@ -202,6 +206,7 @@ CREATE TABLE IF NOT EXISTS uploads (
     id TEXT PRIMARY KEY,
     item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
     user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    api_key_id INTEGER,
     label TEXT,
     filename TEXT NOT NULL,
     ext TEXT NOT NULL,
@@ -210,6 +215,50 @@ CREATE TABLE IF NOT EXISTS uploads (
     asset_id INTEGER,
     created_at INTEGER NOT NULL,
     completed_at INTEGER
+);
+
+-- ───────── التكاملات ─────────
+CREATE TABLE IF NOT EXISTS integrations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL CHECK (kind IN ('smtp','sms','ldap','oidc','calendar','webhook','ai')),
+    name TEXT NOT NULL,
+    config_enc TEXT NOT NULL DEFAULT '',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    status TEXT NOT NULL DEFAULT 'unknown' CHECK (status IN ('unknown','ok','error','disabled')),
+    last_sync TEXT,
+    last_error TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS integration_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    integration_id INTEGER NOT NULL REFERENCES integrations(id) ON DELETE CASCADE,
+    ok INTEGER NOT NULL,
+    action TEXT NOT NULL,
+    message TEXT,
+    at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS webhook_deliveries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    integration_id INTEGER NOT NULL REFERENCES integrations(id) ON DELETE CASCADE,
+    event TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','delivered','failed')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    next_at INTEGER NOT NULL,
+    last_status INTEGER,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS webhook_due ON webhook_deliveries (status, next_at);
+CREATE TABLE IF NOT EXISTS api_keys (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    prefix TEXT NOT NULL,
+    key_hash TEXT NOT NULL UNIQUE,
+    role_id INTEGER REFERENCES roles(id) ON DELETE SET NULL,
+    created_by INTEGER,
+    last_used TEXT,
+    revoked INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
 -- سجل التدقيق: إضافة فقط. سلسلة تجزئة تكشف أي عبث، والمشغّلات تمنع التعديل والحذف.
@@ -236,8 +285,28 @@ export function openDb(file = config.dbFile) {
     if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
     const db = new DatabaseSync(file);
     db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;');
+    migrate(db);
     db.exec(SCHEMA);
     return db;
+}
+
+/** ترقية قاعدة قائمة: أعمدة جديدة، وتوسيع قيود CHECK (يتطلب إعادة بناء الجدول في SQLite). */
+function migrate(db) {
+    const exists = (t) => !!db.prepare("SELECT 1 x FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
+    const cols = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
+    const addCol = (t, c, def) => { if (exists(t) && !cols(t).includes(c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${def}`); };
+    addCol('assets', 'captions', 'TEXT');
+    addCol('assets', 'transcript', 'TEXT');
+    addCol('assets', 'transcript_state', 'TEXT');
+    addCol('course_members', 'source', "TEXT NOT NULL DEFAULT 'manual'");
+    addCol('uploads', 'api_key_id', 'INTEGER');
+    const jobs = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'jobs'").get();
+    if (jobs && !jobs.sql.includes("'transcribe'")) {
+        db.exec('BEGIN');
+        db.exec(`ALTER TABLE jobs RENAME TO jobs_old; ${jobs.sql.replace("'enrich')", "'enrich','transcribe')")};
+            INSERT INTO jobs SELECT * FROM jobs_old; DROP TABLE jobs_old;`);
+        db.exec('COMMIT');
+    }
 }
 
 /** تنفيذ داخل معاملة (تدعم التداخل عبر SAVEPOINT). */

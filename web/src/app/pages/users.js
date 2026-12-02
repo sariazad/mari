@@ -20,10 +20,11 @@ export default async function users({ root, params, can, me }) {
     if (tab === 'users') {
         const tbl = dataTable({
             resource: 'users',
-            filters: [{ key: 'f_status', label: t('f.status'), options: ['active', 'disabled'].map((s) => ({ value: s, label: opt('user_status', s) })) }],
+            filters: [{ key: 'f_status', label: t('f.status'), options: ['active', 'disabled'].map((s) => ({ value: s, label: opt('user_status', s) })) }, { key: 'f_source', label: t('f.source'), options: ['local', 'ldap', 'oidc'].map((s) => ({ value: s, label: opt('user_source', s) })) }],
             columns: [
                 { key: 'name', label: t('f.name'), sort: true, render: (u) => h('div.cell-person', avatar(u.name), h('div', h('div.cell-main', u.name), h('div.cell-sub.mono', u.email))) },
                 { key: 'roles', label: t('users.roles'), render: (u) => (u.roles.length ? h('div.actions', u.roles.map((r) => h('span.chip', `${pick(r, 'name')}${r.scope_type !== 'all' ? ` · ${t(`scope.${r.scope_type}`)} #${r.scope_id}` : ''}`))) : h('span.small.faint', t('role.member'))) },
+                { key: 'source', label: t('f.source'), render: (u) => h('span.chip', opt('user_source', u.source)) },
                 { key: 'status', label: t('f.status'), sort: true, render: (u) => h('div.actions', badge('user_status', u.locked ? 'locked' : u.status), u.mfa_enabled ? h('span.badge.primary.plain', icon('shield'), 'MFA') : null) },
                 { key: 'last_login', label: t('users.last_login'), sort: true, render: (u) => h('span.small', u.last_login ? fmtAgo(typeof u.last_login === 'number' ? u.last_login : String(u.last_login).replace(' ', 'T') + (String(u.last_login).endsWith('Z') ? '' : 'Z')) : '—') },
             ],

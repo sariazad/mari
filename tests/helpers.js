@@ -9,11 +9,11 @@ import { one, run } from '../server/db.js';
 
 export const PASS = 'Test-Pass-2026!x';
 
-export async function startServer({ seed = true, workers = false } = {}) {
+export async function startServer({ seed = true, workers = false, log = () => {} } = {}) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mari-test-'));
     const inst = createApp({
         dbFile: ':memory:', dataDir: dir, mediaDir: path.join(dir, 'media'), scratchDir: path.join(dir, 'scratch'),
-        secret: 'test-secret-'.padEnd(64, 'x'), seedDemo: false, noWorkers: !workers, log: () => {}, publicUrl: 'http://localhost', x264Preset: 'ultrafast',
+        secret: 'test-secret-'.padEnd(64, 'x'), seedDemo: false, noWorkers: !workers, noScheduler: true, log, publicUrl: 'http://localhost', x264Preset: 'ultrafast',
     });
     if (seed) seedDemo(inst.app);
     await new Promise((r) => inst.server.listen(0, '127.0.0.1', r));

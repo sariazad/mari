@@ -23,6 +23,23 @@ export function registerAdmin(r, app) {
         if (app.limited('login:' + ctx.ip, 15, 60_000)) fail(429, 'slow_down');
         return app.auth.login(ctx, await readJson(ctx.req, 5000));
     });
+    r.get('/api/v1/auth/methods', { public: true, tag: 'auth', summary: 'طرق الدخول المفعّلة' }, () => {
+        const o = app.integrations.config('oidc');
+        return { ldap: !!app.integrations.config('ldap'), oidc: !!o, oidc_label: o?.label || null };
+    });
+    r.get('/auth/oidc/start', { public: true, raw: true, tag: 'auth', summary: 'بدء الدخول الموحد' }, async (ctx) => {
+        let location;
+        try { location = await app.auth.oidcStart(ctx); } catch (e) { location = `/login?error=${encodeURIComponent(e.code || 'sso_failed')}`; }
+        ctx.res.writeHead(302, { Location: location });
+        ctx.res.end();
+    });
+    r.get('/auth/oidc/callback', { public: true, raw: true, tag: 'auth', summary: 'عودة الدخول الموحد' }, async (ctx) => {
+        try {
+            const to = await app.auth.oidcCallback(ctx);
+            ctx.res.writeHead(302, { Location: to, ...(ctx.setCookie ? { 'Set-Cookie': ctx.setCookie } : {}) });
+        } catch (e) { ctx.res.writeHead(302, { Location: `/login?error=${encodeURIComponent(e.code || 'sso_failed')}` }); }
+        ctx.res.end();
+    });
     r.post('/api/v1/auth/mfa/verify', { tag: 'auth', mfa: true, summary: 'التحقق برمز TOTP' }, async (ctx) => {
         if (app.limited('mfa:' + ctx.ip, 10, 60_000)) fail(429, 'slow_down');
         return app.auth.mfaVerify(ctx, (await readJson(ctx.req, 1000)).code);
@@ -63,6 +80,7 @@ export function registerAdmin(r, app) {
         const args = [];
         if (q.q) { where.push('(name LIKE ? OR email LIKE ? OR username LIKE ?)'); const l = `%${q.q}%`; args.push(l, l, l); }
         if (q.f_status) { where.push('status = ?'); args.push(q.f_status); }
+        if (q.f_source) { where.push('source = ?'); args.push(q.f_source); }
         const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
         const size = Math.min(Number(q.size) || 25, 500);
         const page = Math.max(Number(q.page) || 1, 1);

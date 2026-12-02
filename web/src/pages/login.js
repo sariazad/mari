@@ -19,7 +19,8 @@ let b = {};
 
 async function boot() {
     b = await loadBranding();
-    render({});
+    const methods = await api('/api/v1/auth/methods').catch(() => ({}));
+    render(methods);
 }
 function shell(content) {
     clear(document.getElementById('root'), h('div.login-page',
@@ -37,7 +38,8 @@ function render(methods) {
     const err = h('div', { role: 'alert' });
     if (q.get('expired')) err.append(h('div.hint-box.warn', icon('clock'), t('login.expired')));
     if (q.get('error')) err.append(h('div.hint-box.bad', icon('alert'), t(`errors.${q.get('error')}`)));
-    let method = 'local';
+    // حساب الجامعة (AD) هو الافتراضي حين يكون مفعّلاً؛ حساب مرئي المحلي للفريق والحالات الخاصة
+    let method = methods.ldap ? 'ldap' : 'local';
     const login = h('input.input', { name: 'username', autocomplete: 'username', required: true, dir: 'ltr', style: { height: '44px' }, autofocus: true });
     const pass = h('input.input', { type: 'password', name: 'password', autocomplete: 'current-password', required: true, dir: 'ltr', style: { height: '44px' } });
     const btn = h('button.btn.primary.lg', { type: 'submit', style: { width: '100%' } }, t('login.submit'));
@@ -54,6 +56,8 @@ function render(methods) {
             btn.disabled = false;
         }
     } } },
+    methods.oidc ? [h('a.btn.lg', { href: `/auth/oidc/start?next=${encodeURIComponent(safe)}`, style: { width: '100%' } }, icon('key'), methods.oidc_label || t('login.sso')), h('div', { style: { textAlign: 'center', color: 'var(--faint)', fontSize: '12px' } }, t('login.or'))] : null,
+    methods.ldap ? h('div.btn-group', { style: { width: '100%' } }, ['ldap', 'local'].map((m) => h('button', { type: 'button', style: { flex: 1 }, class: m === method ? 'on' : '', on: { click: (e) => { method = m; e.target.parentNode.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === e.target)); } } }, t(`login.m_${m}`)))) : null,
     h('div.field', h('label', { for: 'u' }, t('login.user')), Object.assign(login, { id: 'u' })),
     h('div.field', h('label', { for: 'p' }, t('login.password')), Object.assign(pass, { id: 'p' })),
     err, btn);

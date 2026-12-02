@@ -27,7 +27,8 @@ export function registerUploads(r, app) {
     const own = (ctx) => {
         const u = one(db, 'SELECT * FROM uploads WHERE id = ?', ctx.params.id);
         if (!u || u.completed_at) fail(404, 'not_found');
-        if (u.user_id !== ctx.actor.userId) fail(403, 'forbidden');
+        // صاحب الرفع فقط يستأنفه: مستخدم بجلسته، أو نظام آخر بمفتاح API نفسه
+        if (ctx.actor.kind === 'api' ? u.api_key_id !== ctx.actor.apiKeyId : u.user_id !== ctx.actor.userId) fail(403, 'forbidden');
         return u;
     };
 
@@ -44,8 +45,8 @@ export function registerUploads(r, app) {
         const ext = extOf(filename) || fail(415, 'file_type');
         const id = newUid();
         fs.writeFileSync(paths.upload(id), '');
-        run(db, 'INSERT INTO uploads (id, item_id, user_id, label, filename, ext, length, created_at) VALUES (?,?,?,?,?,?,?,?)',
-            id, item.id, ctx.actor.userId, String(meta.label || '').slice(0, 120) || null, filename, ext, length, Date.now());
+        run(db, 'INSERT INTO uploads (id, item_id, user_id, api_key_id, label, filename, ext, length, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
+            id, item.id, ctx.actor.userId, ctx.actor.apiKeyId ?? null, String(meta.label || '').slice(0, 120) || null, filename, ext, length, Date.now());
         reply(ctx, 201, { Location: `${BASE}/${id}`, 'Upload-Offset': '0' });
     });
 

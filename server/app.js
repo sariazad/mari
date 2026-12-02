@@ -21,6 +21,8 @@ import { makePipeline, registerPipeline } from './services/pipeline.js';
 import { makeDelivery } from './services/delivery.js';
 import { registerUploads } from './services/uploads.js';
 import { makePortal, registerPortal } from './services/portal.js';
+import { makeIntegrations, registerIntegrations } from './services/integrations.js';
+import { makeNotify } from './services/notify.js';
 import { buildOpenApi } from './openapi.js';
 import { seedDemo } from './seed.js';
 
@@ -59,6 +61,8 @@ export function createApp(opts = {}) {
     app.delivery = makeDelivery(app);
     app.pipeline = makePipeline(app);
     app.portal = makePortal(app);
+    app.integrations = makeIntegrations(app);
+    app.notify = makeNotify(app);
 
     bootstrap(app);
 
@@ -69,6 +73,7 @@ export function createApp(opts = {}) {
     registerPipeline(r, app);
     const pruneUploads = registerUploads(r, app);
     registerPortal(r, app);
+    registerIntegrations(r, app);
     registerResourceRoutes(r, app);
     r.get('/api/openapi.json', { public: true, tag: 'docs' }, () => buildOpenApi(r, cfg));
     r.get('/healthz', { public: true, raw: true }, (ctx) => {
@@ -89,7 +94,7 @@ export function createApp(opts = {}) {
                 if (!app.delivery.serve(req, res, url.pathname)) throw new HttpError(404, 'not_found');
                 return;
             }
-            if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/s/') || url.pathname === '/healthz') {
+            if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/s/') || url.pathname.startsWith('/auth/') || url.pathname === '/healthz') {
                 const m = r.match(req.method, url.pathname);
                 if (!m) throw new HttpError(404, 'not_found');
                 if (m.notAllowed) throw new HttpError(405, 'method_not_allowed');
@@ -100,7 +105,8 @@ export function createApp(opts = {}) {
                 if (!o.public) {
                     if (!ctx.actor) throw new HttpError(401, 'unauthenticated');
                     if (ctx.actor.mfaPending && !o.mfa) throw new HttpError(403, ctx.actor.mfaPending === 1 ? 'mfa_required' : 'mfa_enroll_required');
-                    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers['x-requested-with'] !== 'mari') throw new HttpError(403, 'csrf');
+                    // CSRF يخص الكوكيز؛ مفتاح API في ترويسة لا يُرسله المتصفح تلقائياً
+                    if (ctx.actor.kind !== 'api' && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers['x-requested-with'] !== 'mari') throw new HttpError(403, 'csrf');
                 } else if (ctx.actor?.mfaPending) ctx.actor = null; // جلسة لم تكمل التحقق الثنائي لا تفتح المحتوى
                 const out = await m.route.handler(ctx);
                 if (o.raw || res.headersSent) { status = res.statusCode; return; }
@@ -184,6 +190,8 @@ export function createApp(opts = {}) {
     const safe = async (fn) => { try { await fn(); } catch (e) { log({ level: 'error', msg: `scheduler: ${e.message}` }); } };
     if (!opts.noScheduler) {
         timers.push(setInterval(() => safe(pruneUploads), 3600_000));
+        timers.push(setInterval(() => safe(() => app.integrations.deliverWebhooks()), 30_000));
+        timers.push(setInterval(() => safe(() => run(db, "DELETE FROM integration_logs WHERE at < datetime('now', '-90 days')")), 24 * 3600_000));
         timers.push(setInterval(() => safe(() => run(db, 'DELETE FROM sessions WHERE revoked = 1 OR last_seen < ?', Date.now() - 30 * 86400_000)), 6 * 3600_000));
     }
     if (!opts.noWorkers && !cfg.noWorkers) app.pipeline.start();

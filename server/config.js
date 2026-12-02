@@ -46,6 +46,7 @@ export const config = {
     workers: {
         transcode: Number(env.TRANSCODE_WORKERS || 2),
         other: Number(env.OTHER_WORKERS || 1),
+        asr: Number(env.ASR_WORKERS || 1),
     },
     mediaTtlMinutes: Number(env.MEDIA_TTL_MINUTES || 240),
     uploadMaxBytes: Number(env.UPLOAD_MAX_BYTES || 200 * 1024 ** 3),

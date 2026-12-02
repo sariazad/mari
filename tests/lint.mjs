@@ -21,7 +21,7 @@ for (const f of files) {
     });
 }
 const dyn = {
-    nav: ['dashboard', 'items', 'collections', 'pipeline', 'users', 'audit', 'settings'],
+    nav: ['dashboard', 'items', 'collections', 'pipeline', 'users', 'audit', 'integrations', 'settings'],
     role: ['super_admin', 'editor', 'archivist', 'member'],
     action: ['view', 'create', 'update', 'delete', 'export', 'approve'],
     'opt.asset_state': ['uploaded', 'probing', 'transcoding', 'packaging', 'enriching', 'ready', 'failed'],
