@@ -5,6 +5,7 @@ import { t, fmtDateTime, fmtAgo, pick, has } from '../../core/i18n.js';
 import { api, post, put, del } from '../../core/api.js';
 import { badge, dialog, toast, errText, confirm, copy, mount, empty } from '../../core/ui.js';
 import { pageHead } from '../main.js';
+import { zoomCard } from './zoom.js';
 
 const KINDS = ['oidc', 'ldap', 'smtp', 'sms', 'webhook', 'ai', 'calendar'];
 const ICON = { oidc: 'key', ldap: 'users', calendar: 'calendar', smtp: 'mail', sms: 'message', webhook: 'zap', ai: 'sparkles' };
@@ -22,7 +23,9 @@ const HINT = { oidc: 'oidc_hint', sms: 'sms_hint', calendar: 'calendar_hint', we
 export default async function integrations({ root, can }) {
     const body = h('div');
     const keysBox = h('div');
-    root.append(pageHead(t('nav.integrations'), t('int.subtitle')), body, keysBox);
+    const zoomBox = h('div');
+    root.append(pageHead(t('nav.integrations'), t('int.subtitle')), zoomBox, body, keysBox);
+    zoomCard({ can }).then((el) => zoomBox.replaceChildren(el)).catch(() => {});
     let meta = null, roles = [];
     const load = () => mount(body, async () => { const [r, ro] = await Promise.all([api('integrations'), api('roles').catch(() => ({ rows: [] }))]); roles = ro.rows; return r; }, (r) => {
         meta = r;

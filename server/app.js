@@ -23,6 +23,7 @@ import { registerUploads } from './services/uploads.js';
 import { makePortal, registerPortal } from './services/portal.js';
 import { makeIntegrations, registerIntegrations } from './services/integrations.js';
 import { makeNotify } from './services/notify.js';
+import { makeZoom, registerZoom } from './services/zoom.js';
 import { buildOpenApi } from './openapi.js';
 import { seedDemo } from './seed.js';
 
@@ -63,6 +64,7 @@ export function createApp(opts = {}) {
     app.portal = makePortal(app);
     app.integrations = makeIntegrations(app);
     app.notify = makeNotify(app);
+    app.zoom = makeZoom(app);
 
     bootstrap(app);
 
@@ -74,6 +76,7 @@ export function createApp(opts = {}) {
     const pruneUploads = registerUploads(r, app);
     registerPortal(r, app);
     registerIntegrations(r, app);
+    registerZoom(r, app);
     registerResourceRoutes(r, app);
     r.get('/api/openapi.json', { public: true, tag: 'docs' }, () => buildOpenApi(r, cfg));
     r.get('/healthz', { public: true, raw: true }, (ctx) => {
@@ -191,6 +194,7 @@ export function createApp(opts = {}) {
     if (!opts.noScheduler) {
         timers.push(setInterval(() => safe(pruneUploads), 3600_000));
         timers.push(setInterval(() => safe(() => app.integrations.deliverWebhooks()), 30_000));
+        timers.push(setInterval(() => safe(() => app.zoom.processQueue()), 15_000));
         timers.push(setInterval(() => safe(() => run(db, "DELETE FROM integration_logs WHERE at < datetime('now', '-90 days')")), 24 * 3600_000));
         timers.push(setInterval(() => safe(() => run(db, 'DELETE FROM sessions WHERE revoked = 1 OR last_seen < ?', Date.now() - 30 * 86400_000)), 6 * 3600_000));
     }

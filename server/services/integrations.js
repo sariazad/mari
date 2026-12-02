@@ -9,8 +9,8 @@ import { fail, readJson, send } from '../http.js';
 import { decrypt, randomToken, sha256 } from '../security.js';
 import { run as exec } from '../media/run.js';
 
-export const INTEGRATION_KINDS = ['smtp', 'sms', 'ldap', 'oidc', 'calendar', 'webhook', 'ai'];
-const SECRET_KEYS = ['password', 'client_secret', 'bind_password', 'api_key', 'secret'];
+export const INTEGRATION_KINDS = ['smtp', 'sms', 'ldap', 'oidc', 'calendar', 'webhook', 'ai', 'zoom'];
+const SECRET_KEYS = ['password', 'client_secret', 'bind_password', 'api_key', 'secret', 'secret_token'];
 export const WEBHOOK_EVENTS = ['item.created', 'item.workflow', 'item.published', 'item.unpublished', 'asset.ready', 'asset.failed', 'asset.transcribed', 'share.created'];
 const UA = "Mari/1.0 (+KSU)";
 
@@ -306,6 +306,8 @@ ${facts}`, { max: 700, json: true });
                 message = `HTTP ${r.status}`;
             } else if (row.kind === 'calendar') {
                 message = `${app.cfg.publicUrl}/api/public/calendar/${c.feed_token}.ics`;
+            } else if (row.kind === 'zoom') {
+                message = await app.zoom.test();
             } else if (row.kind === 'ai') {
                 if (c.provider !== 'openai_compatible') message = 'off';
                 else {
@@ -324,7 +326,7 @@ ${facts}`, { max: 700, json: true });
         }
     }
 
-    return { config, decode, masked, sendMail, sendSms, alertNumbers, ldapAuthenticate, ldapSearch, provisionUser, oidcDiscovery, oidcExchange, emit, deliverWebhooks, ics, aiConfig, aiComplete, suggest, transcribe, test };
+    return { config, decode, masked, logIt, sendMail, sendSms, alertNumbers, ldapAuthenticate, ldapSearch, provisionUser, oidcDiscovery, oidcExchange, emit, deliverWebhooks, ics, aiConfig, aiComplete, suggest, transcribe, test };
 }
 
 export const maskEmail = (e) => String(e || '').replace(/^(.{2}).*(@.*)$/, '$1•••$2');
@@ -368,7 +370,7 @@ export function registerIntegrations(r, app) {
         }
         if (kind === 'calendar' && !cfg.feed_token) cfg.feed_token = randomToken(18);
         if (kind === 'webhook' && !cfg.secret) cfg.secret = randomToken(24);
-        for (const k of ['url', 'issuer', 'base_url']) if (cfg[k] && !/^(https?|ldaps?):\/\//.test(cfg[k])) fail(422, 'invalid', { errors: [{ field: k, code: 'url' }] });
+        for (const k of ['url', 'issuer', 'base_url', 'api_base', 'oauth_base']) if (cfg[k] && !/^(https?|ldaps?):\/\//.test(cfg[k])) fail(422, 'invalid', { errors: [{ field: k, code: 'url' }] });
         if (cfg.course_pattern) { try { new RegExp(cfg.course_pattern); } catch { fail(422, 'invalid', { errors: [{ field: 'course_pattern', code: 'pattern' }] }); } }
         const name = String(body.name || before?.name || kind).slice(0, 100);
         const enabled = body.enabled === undefined ? (before?.enabled ?? 1) : body.enabled ? 1 : 0;

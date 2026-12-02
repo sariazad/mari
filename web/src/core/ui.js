@@ -108,6 +108,7 @@ const TONE = {
     user_status: { active: 'ok', disabled: '', locked: 'bad' },
     job_state: { queued: '', running: 'info', done: 'ok', failed: 'bad' },
     integration_status: { ok: 'ok', error: 'bad', unknown: '', disabled: '' },
+    zoom_import: { queued: '', downloading: 'info', done: 'ok', failed: 'bad' },
     transcript_state: { queued: '', running: 'info', done: 'primary', failed: 'bad' },
 };
 export function badge(kind, value, text) {

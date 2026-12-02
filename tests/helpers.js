@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createApp } from '../server/app.js';
 import { seedDemo } from '../server/seed.js';
 import { hashPassword } from '../server/security.js';
-import { one, run } from '../server/db.js';
+import { one, run, all } from '../server/db.js';
 
 export const PASS = 'Test-Pass-2026!x';
 
@@ -54,4 +54,4 @@ export async function login(base, email) {
     if (r.status !== 200) throw new Error(`login ${email}: ${r.status} ${JSON.stringify(r.data)}`);
     return c;
 }
-export { one, run };
+export { one, run, all };

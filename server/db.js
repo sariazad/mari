@@ -220,7 +220,7 @@ CREATE TABLE IF NOT EXISTS uploads (
 -- ───────── التكاملات ─────────
 CREATE TABLE IF NOT EXISTS integrations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    kind TEXT NOT NULL CHECK (kind IN ('smtp','sms','ldap','oidc','calendar','webhook','ai')),
+    kind TEXT NOT NULL CHECK (kind IN ('smtp','sms','ldap','oidc','calendar','webhook','ai','zoom')),
     name TEXT NOT NULL,
     config_enc TEXT NOT NULL DEFAULT '',
     enabled INTEGER NOT NULL DEFAULT 1,
@@ -249,6 +249,33 @@ CREATE TABLE IF NOT EXISTS webhook_deliveries (
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS webhook_due ON webhook_deliveries (status, next_at);
+CREATE TABLE IF NOT EXISTS zoom_imports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    file_id TEXT NOT NULL UNIQUE,
+    meeting_uuid TEXT NOT NULL,
+    meeting_id TEXT,
+    topic TEXT,
+    host_email TEXT,
+    start_time TEXT,
+    duration INTEGER,
+    recording_type TEXT,
+    file_size INTEGER,
+    download_url TEXT NOT NULL,
+    transcript_url TEXT,
+    token_enc TEXT,
+    token_expires INTEGER,
+    source TEXT NOT NULL DEFAULT 'webhook' CHECK (source IN ('webhook','manual')),
+    status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','downloading','done','failed')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    next_at INTEGER NOT NULL DEFAULT 0,
+    error TEXT,
+    item_id INTEGER REFERENCES items(id) ON DELETE SET NULL,
+    asset_id INTEGER REFERENCES assets(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS zoom_imports_meeting ON zoom_imports (meeting_uuid);
+CREATE INDEX IF NOT EXISTS zoom_imports_queue ON zoom_imports (status, next_at);
 CREATE TABLE IF NOT EXISTS api_keys (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
@@ -300,6 +327,14 @@ function migrate(db) {
     addCol('assets', 'transcript_state', 'TEXT');
     addCol('course_members', 'source', "TEXT NOT NULL DEFAULT 'manual'");
     addCol('uploads', 'api_key_id', 'INTEGER');
+    // التكاملات: إضافة نوع zoom إلى قيد CHECK (إعادة بناء مع إبقاء مراجع الجداول التابعة باسمها)
+    const integ = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'integrations'").get();
+    if (integ && !integ.sql.includes("'zoom'")) {
+        db.exec('PRAGMA foreign_keys = OFF; BEGIN');
+        db.exec(`${integ.sql.replace(/CREATE TABLE "?integrations"?/, 'CREATE TABLE integrations_new').replace("'ai')", "'ai','zoom')")};
+            INSERT INTO integrations_new SELECT * FROM integrations; DROP TABLE integrations; ALTER TABLE integrations_new RENAME TO integrations;`);
+        db.exec('COMMIT');
+    }
     const jobs = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'jobs'").get();
     if (jobs && !jobs.sql.includes("'transcribe'")) {
         db.exec('BEGIN');
