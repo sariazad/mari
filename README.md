@@ -33,6 +33,14 @@ node server/cli.js demo-video 20               # فيديو تجريبي يمر 
 
 للتطوير مع إعادة التحميل: `npm run dev` للخادم، و`npx vite` للواجهة على المنفذ 5173. Vite يحوّل طلبات `/api` و`/media` و`/ws` إلى الخادم.
 
+## التشغيل بأمر واحد (Codespaces أو أي جهاز فيه Docker)
+
+```sh
+sh run.sh you@ksu.edu.sa
+```
+
+آمن للتكرار: يحدّث الكود، ويبني الصورة، ويعيد التشغيل. البيانات وحساب المدير وكلمة مروره تبقى كما هي. كلمة المرور المؤقتة تُطبع في أول تشغيل فقط.
+
 ## التنصيب على خادم
 
 ```sh
@@ -52,7 +60,8 @@ sh install.sh mari.ksu.edu.sa /mnt/mari-storage
 
 | الأمر | الوظيفة |
 |---|---|
-| `node server/cli.js admin <email> [name]` | إنشاء مدير أو إعادة تعيين كلمة مروره |
+| `node server/cli.js admin <email> [name]` | إنشاء مدير النظام إن لم يوجد فقط (آمن للتكرار، لا يغيّر كلمة مرور قائمة) |
+| `node server/cli.js reset-password <email>` | كلمة مرور مؤقتة جديدة لحساب قائم (عند نسيانها) |
 | `node server/cli.js ingest <file> <item id> [label]` | إدخال ملف من القرص، مثل تصديرات HARMAN Media Suite |
 | `node server/cli.js process` | تشغيل المعالجة حتى يفرغ الطابور (بدون خادم) |
 | `node server/cli.js backup <dir> [keep]` | نسخة متسقة من القاعدة |

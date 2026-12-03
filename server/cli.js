@@ -1,5 +1,6 @@
 // مرئي — أوامر الإدارة:
-//   node server/cli.js admin <email> "<الاسم>"        إنشاء مدير (أو إعادة تعيين كلمة مروره) وطباعة كلمة مرور مؤقتة
+//   node server/cli.js admin <email> "<الاسم>"        إنشاء مدير النظام إن لم يوجد فقط (آمن للتكرار، لا يغيّر كلمة مرور قائمة)
+//   node server/cli.js reset-password <email>          كلمة مرور مؤقتة جديدة لحساب قائم (صريحاً)
 //   node server/cli.js seed-demo                       مجموعات وسجلات تجريبية
 //   node server/cli.js demo-video [seconds]            فيديو تجريبي يمر بكل مراحل المعالجة
 //   node server/cli.js ingest <file> <item id> [label] إدخال ملف من القرص (مثل تصديرات HARMAN)
@@ -25,16 +26,34 @@ const cli = { name: 'cli' };
 try {
     switch (cmd) {
         case 'admin': {
+            // آمن للتكرار: يُنشئ مدير النظام إن لم يوجد فقط، ولا يمس كلمة مرور حساب قائم
             const [email, name = 'مدير النظام'] = args; // i18n-ok
             if (!email) throw new Error('usage: admin <email> [name]');
-            const pw = `Mr-${randomToken(9)}9a`;
-            let u = one(db, 'SELECT id FROM users WHERE email = ?', email);
-            if (u) run(db, 'UPDATE users SET pass_hash = ?, must_change_password = 1, status = ?, locked_until = NULL, failed_attempts = 0 WHERE id = ?', hashPassword(pw), 'active', u.id);
-            else u = { id: Number(run(db, 'INSERT INTO users (name, email, pass_hash, must_change_password) VALUES (?,?,?,1)', name, email, hashPassword(pw)).lastInsertRowid) };
             const role = one(db, "SELECT id FROM roles WHERE key = 'super_admin'");
-            run(db, "INSERT OR IGNORE INTO user_roles (user_id, role_id, scope_type) VALUES (?, ?, 'all')", u.id, role.id);
-            app.audit.record(cli, 'users.cli_admin', 'users', u.id);
-            console.log(`${email}\n${pw}\n(must change password at first login)`);
+            const u = one(db, 'SELECT id FROM users WHERE email = ?', email.toLowerCase());
+            if (u) {
+                run(db, "INSERT OR IGNORE INTO user_roles (user_id, role_id, scope_type) VALUES (?, ?, 'all')", u.id, role.id);
+                console.log(`${email}: exists — password unchanged (to reset: node server/cli.js reset-password ${email})`);
+                break;
+            }
+            const pw = `Mr-${randomToken(9)}9a`;
+            const id = Number(run(db, 'INSERT INTO users (name, email, pass_hash, must_change_password) VALUES (?,?,?,1)', name, email.toLowerCase(), hashPassword(pw)).lastInsertRowid);
+            run(db, "INSERT OR IGNORE INTO user_roles (user_id, role_id, scope_type) VALUES (?, ?, 'all')", id, role.id);
+            app.audit.record(cli, 'users.cli_admin', 'users', id);
+            console.log(`${email}\n${pw}\n(temporary password — change it at first login)`);
+            break;
+        }
+        case 'reset-password': {
+            // صريح ومقصود: كلمة مرور مؤقتة جديدة، وفك القفل، وإنهاء الجلسات
+            const [email] = args;
+            if (!email) throw new Error('usage: reset-password <email>');
+            const u = one(db, 'SELECT id FROM users WHERE email = ?', email.toLowerCase());
+            if (!u) throw new Error(`no user ${email}`);
+            const pw = `Mr-${randomToken(9)}9a`;
+            run(db, "UPDATE users SET pass_hash = ?, source = 'local', must_change_password = 1, status = 'active', locked_until = NULL, failed_attempts = 0 WHERE id = ?", hashPassword(pw), u.id);
+            run(db, 'DELETE FROM sessions WHERE user_id = ?', u.id);
+            app.audit.record(cli, 'users.cli_reset_password', 'users', u.id);
+            console.log(`${email}\n${pw}\n(temporary password — change it at first login)`);
             break;
         }
         case 'seed-demo':
@@ -83,7 +102,7 @@ try {
             break;
         }
         default:
-            console.log('commands: admin <email> [name] | seed-demo | demo-video [seconds] | ingest <file> <item id> [label] | process | verify-audit | reindex | backup <dir> [keep]');
+            console.log('commands: admin <email> [name] | reset-password <email> | seed-demo | demo-video [seconds] | ingest <file> <item id> [label] | process | verify-audit | reindex | backup <dir> [keep]');
     }
 } catch (e) {
     console.error(e.message);
