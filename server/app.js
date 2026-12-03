@@ -1,6 +1,7 @@
 // مرئي — الخادم: HTTP + WebSocket + عمّال المعالجة في عملية واحدة، وSQLite تحفظ كل شيء.
 // يُنشأ من createApp() (والاختبارات تستعمله مباشرة).
 import http from 'node:http';
+import https from 'node:https';
 import fs from 'node:fs';
 import path from 'node:path';
 import { config as defaultConfig } from './config.js';
@@ -168,7 +169,11 @@ export function createApp(opts = {}) {
         });
     }
 
-    const server = http.createServer((req, res) => { handle(req, res); });
+    const tlsOpts = () => {
+        const t = cfg.tls;
+        return t.pfx ? { pfx: fs.readFileSync(t.pfx), passphrase: t.passphrase } : { cert: fs.readFileSync(t.cert), key: fs.readFileSync(t.key) };
+    };
+    const server = cfg.tls ? https.createServer(tlsOpts(), (req, res) => { handle(req, res); }) : http.createServer((req, res) => { handle(req, res); });
     server.headersTimeout = 60_000;
     server.requestTimeout = 0; // الرفع على أجزاء كبيرة قد يتجاوز أي مهلة ثابتة
 

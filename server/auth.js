@@ -17,7 +17,7 @@ export function grantsOf(db, userId) {
 
 export function makeAuth(app) {
     const { db, cfg } = app;
-    const isHttps = (req) => req.headers['x-forwarded-proto'] === 'https' || cfg.publicUrl.startsWith('https');
+    const isHttps = (req) => !!req.socket?.encrypted || req.headers['x-forwarded-proto'] === 'https' || cfg.publicUrl.startsWith('https');
     const cookieFor = (req, token, maxAge) => `${COOKIE}=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAge}${isHttps(req) ? '; Secure' : ''}`;
 
     function createSession(ctx, user, mfaPending = 0) {

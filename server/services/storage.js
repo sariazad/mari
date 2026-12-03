@@ -55,7 +55,11 @@ export function makeStorage(app) {
     const { cfg } = app;
     const localDir = cfg.localMediaDir || cfg.mediaDir;
     cfg.localMediaDir = localDir;
-    const mountPoint = (t) => path.join(cfg.nfs.mountRoot, t === 'test' ? 'mari-nfs-test' : 'mari-nfs');
+    // Linux: نقطتا تركيب ثابتتان. Windows: «Client for NFS» يفتح المجلد بمسار UNC مباشرة (\\الخادم\المجلد) دون تركيب.
+    const WIN = (cfg.nfs.platform || process.platform) === 'win32';
+    const uncOf = (server, folder) => (cfg.nfs.uncPrefix ? path.join(cfg.nfs.uncPrefix, server, folder) : `\\\\${server}${folder.replace(/\//g, '\\')}`);
+    const pathFor = (server, folder, t) => (WIN ? uncOf(server, folder) : path.join(cfg.nfs.mountRoot, t === 'test' ? 'mari-nfs-test' : 'mari-nfs'));
+    const mainPath = () => { const s = settings(); return pathFor(s.server, s.folder, 'main'); };
     const state = { paused: false, reason: null, mounted: false, healthy: true, sync: null, lastWarnAt: 0, lastDownAt: 0, lastCheck: null };
     const settings = () => ({ ...DEFAULTS, ...app.getSetting('storage', {}) });
     const log = (msg, level = 'info') => app.log?.({ level, msg: `storage: ${msg}` });
@@ -68,8 +72,21 @@ export function makeStorage(app) {
             execFile(bin, argv, { timeout, env: { ...process.env, MARI_NFS_ROOT: cfg.nfs.mountRoot } }, (e, out, err) => resolve({ ok: !e, out: String(out || '').trim(), err: String(err || e?.message || '').trim() }));
         });
     }
-    const mount = (server, folder, target) => helper(['mount', server, folder, target]);
-    const umount = (target) => helper(['umount', target]);
+    const nfsClientOk = () => {
+        const sys = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+        return ['nfsclnt.exe', 'mount.exe'].some((f) => fs.existsSync(path.join(sys, f)));
+    };
+    async function winOpen(server, folder) {
+        if (!cfg.nfs.skipClientCheck && !nfsClientOk()) return { ok: false, err: 'Client for NFS is not installed', code: 'no_nfs_client' };
+        const unc = uncOf(server, folder);
+        const timeout = new Promise((r) => setTimeout(() => r({ ok: false, err: `timed out opening ${unc}`, code: 'unreachable' }), 25_000).unref?.());
+        const open = fs.promises.readdir(unc).then(() => ({ ok: true }), (e) => ({ ok: false, err: `${e.code}: ${e.message}`,
+            code: e.code === 'ENOENT' ? 'no_folder' : e.code === 'EACCES' || e.code === 'EPERM' ? 'access_denied' : 'mount_failed' }));
+        return Promise.race([open, timeout]);
+    }
+    const mount = (server, folder, target) => (WIN ? winOpen(server, folder) : helper(['mount', server, folder, target]));
+    const umount = (target) => (WIN ? Promise.resolve({ ok: true }) : helper(['umount', target]));
+    const errCode = (m) => m.code || mountError(m.err);
 
     function reach(host, port = cfg.nfs.port, ms = 5000) {
         return new Promise((resolve) => {
@@ -101,10 +118,10 @@ export function makeStorage(app) {
         // إن كان هذا الإعداد مركّباً الآن كتخزين أساسي نختبره في مكانه
         const cur = settings();
         const inUse = cur.policy === 'nfs' && cur.server === s.server && cur.folder === s.folder && state.mounted;
-        const dir = inUse ? mountPoint('main') : mountPoint('test');
+        const dir = pathFor(s.server, s.folder, inUse ? 'main' : 'test');
         if (!inUse) {
             const m = await mount(s.server, s.folder, 'test');
-            if (!step('mount', m.ok, { code: m.ok ? null : mountError(m.err), detail: m.ok ? null : m.err.slice(0, 300) })) return { ok: false, steps };
+            if (!step('mount', m.ok, { code: m.ok ? null : errCode(m), detail: m.ok ? null : m.err.slice(0, 300) })) return { ok: false, steps };
         } else step('mount', true, { in_use: true });
         try {
             const f = path.join(dir, `.mari-test-${crypto.randomBytes(6).toString('hex')}`);
@@ -201,16 +218,16 @@ export function makeStorage(app) {
                 const viaTest = prev.policy === 'nfs' && state.mounted;
                 const target = viaTest ? 'test' : 'main';
                 const m = await mount(next.server, next.folder, target);
-                if (!m.ok) fail(422, 'storage_test_failed', { steps: [{ key: 'mount', ok: false, code: mountError(m.err), detail: m.err.slice(0, 300) }] });
-                dest = mountPoint(target);
+                if (!m.ok) fail(422, 'storage_test_failed', { steps: [{ key: 'mount', ok: false, code: errCode(m), detail: m.err.slice(0, 300) }] });
+                dest = pathFor(next.server, next.folder, target);
                 prepare(dest, { server: next.server, folder: next.folder });
                 if (next.sync) await syncDirs(from, dest);
                 if (viaTest) {
                     await umount('test');
                     await umount('main');
                     const m2 = await mount(next.server, next.folder, 'main');
-                    if (!m2.ok) fail(422, 'storage_test_failed', { steps: [{ key: 'mount', ok: false, code: mountError(m2.err), detail: m2.err.slice(0, 300) }] });
-                    dest = mountPoint('main');
+                    if (!m2.ok) fail(422, 'storage_test_failed', { steps: [{ key: 'mount', ok: false, code: errCode(m2), detail: m2.err.slice(0, 300) }] });
+                    dest = pathFor(next.server, next.folder, 'main');
                 }
                 state.mounted = true;
             } else {
@@ -243,13 +260,15 @@ export function makeStorage(app) {
     async function init() {
         const s = settings();
         if (s.policy !== 'nfs') { cfg.mediaDir = localDir; return; }
-        cfg.mediaDir = mountPoint('main');
+        cfg.mediaDir = mainPath();
         await ensureMounted();
     }
     async function ensureMounted() {
         const s = settings();
         if (s.policy !== 'nfs') return true;
-        const dir = mountPoint('main');
+        const dir = mainPath();
+        // مركّب مسبقاً (من عملية الخادم، أو أمر cli داخل نفس الحاوية): لا نعيد التركيب
+        if (!state.mounted && markerOk(dir)) state.mounted = true;
         if (state.mounted && markerOk(dir)) { if (state.paused && state.reason === 'unavailable') { state.paused = false; state.reason = null; state.healthy = true; publish(); } return true; }
         const m = await mount(s.server, s.folder, 'main');
         if (m.ok) {
@@ -259,7 +278,7 @@ export function makeStorage(app) {
         state.healthy = m.ok;
         state.paused = !m.ok;
         state.reason = m.ok ? null : 'unavailable';
-        state.lastError = m.ok ? null : { code: mountError(m.err), detail: m.err.slice(0, 300), at: new Date().toISOString() };
+        state.lastError = m.ok ? null : { code: errCode(m), detail: m.err.slice(0, 300), at: new Date().toISOString() };
         if (!m.ok) {
             log(`NFS ${s.server}:${s.folder} unavailable: ${m.err}`, 'error');
             if (Date.now() - state.lastDownAt > 6 * 3600_000) { state.lastDownAt = Date.now(); app.notify?.storage('down', { server: s.server, folder: s.folder, reason: state.lastError.code }); }
@@ -285,7 +304,7 @@ export function makeStorage(app) {
     async function tick() {
         const s = settings();
         if (s.policy === 'nfs' && !(state.sync && !state.sync.finished)) {
-            if (!markerOk(mountPoint('main'))) state.mounted = false;
+            if (!markerOk(mainPath())) state.mounted = false;
             if (!state.mounted || state.reason === 'unavailable') await ensureMounted();
         }
         await checkSpace();
@@ -294,14 +313,14 @@ export function makeStorage(app) {
     function status() {
         const s = settings();
         return {
-            settings: s, policy: s.policy, root: cfg.mediaDir, local_dir: localDir, mount_point: mountPoint('main'),
+            settings: s, policy: s.policy, root: cfg.mediaDir, local_dir: localDir, mount_point: s.policy === 'nfs' ? mainPath() : null, platform: WIN ? 'windows' : 'linux',
             mounted: s.policy === 'nfs' ? state.mounted : null, healthy: state.healthy, paused: state.paused, reason: state.reason,
             sync: state.sync, last_error: state.lastError || null, apply_error: state.applyError || null, space: state.lastCheck, low: !!state.low, uid: process.getuid?.() ?? null,
         };
     }
 
     const wait = () => state.job || Promise.resolve();
-    return { init, test, start, wait, tick, status, checkSpace, ensureMounted, get paused() { return state.paused; }, mountPoint, _state: state };
+    return { init, test, start, wait, tick, status, checkSpace, ensureMounted, get paused() { return state.paused; }, pathFor, _state: state };
 }
 
 export function registerStorage(r, app) {

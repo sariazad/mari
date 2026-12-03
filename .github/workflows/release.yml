@@ -1,0 +1,140 @@
+# مرئي — بناء حزمتي التثبيت دون إنترنت واختبارهما على أنظمة حقيقية:
+#   • Linux:   mari-<v>-linux-x64.run          (صورة Docker + حزم Docker لـ Ubuntu 22.04/24.04)
+#   • Windows: mari-<v>-windows-x64-setup.exe  (Node + مرئي + ffmpeg + Shaka Packager + خدمة Windows)
+# عند دفع وسم v* تُنشر الحزمتان في GitHub Releases. ويمكن تشغيله يدوياً (Actions ← release ← Run workflow).
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      v: ${{ steps.v.outputs.v }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          base=$(node -p "require('./package.json').version")
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then v="${GITHUB_REF_NAME#v}"; else v="$base-$(git rev-parse --short HEAD)"; fi
+          echo "v=$v" >> "$GITHUB_OUTPUT"; echo "version: $v"
+
+  linux:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      MARI_VERSION: ${{ needs.version.outputs.v }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Build offline bundle
+        run: sh packaging/linux/build.sh
+      - name: "Test: Docker packages install with NO network (Ubuntu 24.04 + 22.04)"
+        run: |
+          sudo sh release/mari-*-linux-x64.run --noexec --target t/payload >/dev/null && sudo chmod -R a+rX t
+          for rel in noble jammy; do
+            docker run --rm --network none -v "$PWD/t/payload:/p:ro" ubuntu:$rel sh -ec '
+              echo "deb [trusted=yes] file:/p/debs/'$rel' ./" > /tmp/l
+              A="-o Dir::Etc::sourcelist=/tmp/l -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0"
+              apt-get $A update -qq
+              DEBIAN_FRONTEND=noninteractive apt-get $A install -y -qq --no-install-recommends docker-ce docker-ce-cli containerd.io docker-compose-plugin >/dev/null
+              docker --version && containerd --version'
+          done
+      - name: "Test: install, process a video, upgrade"
+        run: |
+          sudo sh release/mari-*-linux-x64.run -- --admin admin@ksu.edu.sa --port 8088 | tee install.txt
+          grep -q 'temporary password' install.txt
+          curl -fs http://127.0.0.1:8088/healthz
+          mari status
+          docker exec mari node server/cli.js demo-video 6 | tee demo.txt
+          grep -q 'state: ready' demo.txt
+          docker exec mari sudo -n /usr/local/sbin/mari-nfs status main
+          secret=$(sudo grep APP_SECRET /etc/mari/mari.env)
+          sudo sh release/mari-*-linux-x64.run -- --admin admin@ksu.edu.sa | tee upgrade.txt
+          grep -q 'password unchanged' upgrade.txt
+          [ "$secret" = "$(sudo grep APP_SECRET /etc/mari/mari.env)" ]
+          curl -fs http://127.0.0.1:8088/healthz
+          sudo /etc/cron.daily/mari-backup && sudo ls /var/lib/mari/data/backups
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mari-linux
+          path: release/*.run
+          compression-level: 0
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      MARI_VERSION: ${{ needs.version.outputs.v }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - name: Build installer
+        shell: pwsh
+        run: ./packaging/windows/build.ps1
+      - name: "Test: unit + API + media pipeline on Windows"
+        shell: pwsh
+        run: |
+          $env:PATH = "$PWD\packaging\windows\stage\bin;$env:PATH"
+          $env:NODE_NO_WARNINGS = '1'
+          npx vitest run
+      - name: "Test: silent install, process a video, upgrade, uninstall"
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem release\*.exe).FullName
+          $p = Start-Process $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/DATADIR=C:\MariData','/PORT=8088','/ADMIN=admin@ksu.edu.sa','/LOG=C:\mari-setup.log' -Wait -PassThru
+          Get-Content C:\MariData\install.log
+          if ($p.ExitCode -ne 0) { Get-Content C:\mari-setup.log -Tail 50; throw "setup exit $($p.ExitCode)" }
+          Get-Content C:\MariData\install-summary.txt
+          if (-not (Select-String -Path C:\MariData\install-summary.txt -Pattern 'temporary password' -Quiet)) { throw 'no admin' }
+          (Invoke-WebRequest http://127.0.0.1:8088/healthz -UseBasicParsing).Content
+          Get-Service mari | Format-List Name, Status, StartType
+          & 'C:\Program Files\Mari\mari.cmd' demo-video 6 | Tee-Object -Variable demo
+          if (-not ($demo -match 'state: ready')) { Get-Content C:\MariData\logs\*.log -Tail 40; throw 'video not processed' }
+          $secret = Select-String -Path C:\MariData\mari.env -Pattern '^APP_SECRET='
+          # ترقية فوق النسخة الحالية
+          $p = Start-Process $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "upgrade exit $($p.ExitCode)" }
+          if ((Select-String -Path C:\MariData\mari.env -Pattern '^APP_SECRET=').Line -ne $secret.Line) { throw 'secret changed on upgrade' }
+          (Invoke-WebRequest http://127.0.0.1:8088/healthz -UseBasicParsing).Content
+          & 'C:\Program Files\Mari\mari-backup.cmd'
+          Get-ChildItem C:\MariData\backups
+          # إلغاء التثبيت: تُزال الخدمة وتبقى البيانات
+          Start-Process 'C:\Program Files\Mari\unins000.exe' -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          Start-Sleep 5
+          if (Get-Service mari -ErrorAction SilentlyContinue) { throw 'service still installed' }
+          if (-not (Test-Path C:\MariData\data\mari.sqlite)) { throw 'data removed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mari-windows
+          path: release/*.exe
+          compression-level: 0
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - name: Checksums
+        run: cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: out/*
+          body: |
+            حزمتا تثبيت كاملتان تعملان دون إنترنت:
+            - **Windows Server 2019/2022/2025**: `mari-*-windows-x64-setup.exe`
+            - **Ubuntu 22.04/24.04**: `mari-*-linux-x64.run` — `sudo sh mari-*-linux-x64.run -- --admin you@ksu.edu.sa`
+            التفاصيل: docs/install-offline.md

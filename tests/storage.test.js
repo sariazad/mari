@@ -8,8 +8,10 @@ import { startServer, login, makeUser } from './helpers.js';
 import { mountError, cleanStorage } from '../server/services/storage.js';
 
 const FAKE = path.resolve('tests/fixtures/fake-nfs.sh');
+const POSIX = process.platform !== 'win32';
 let S, admin, editor, nfsPort, nfsServer, root;
 beforeAll(async () => {
+    if (!POSIX) return;
     nfsServer = net.createServer((s) => s.end());
     await new Promise((r) => nfsServer.listen(0, '127.0.0.1', r));
     nfsPort = nfsServer.address().port;
@@ -20,7 +22,7 @@ beforeAll(async () => {
     makeUser(S.app, 'editor@ksu.edu.sa', 'editor');
     [admin, editor] = await Promise.all(['admin', 'editor'].map((u) => login(S.base, `${u}@ksu.edu.sa`)));
 });
-afterAll(() => { S.close(); nfsServer.close(); });
+afterAll(() => { S?.close(); nfsServer?.close(); });
 
 describe('التحقق ورسائل التركيب', () => {
     it('يحوّل رسائل mount.nfs لرموز مفهومة', () => {
@@ -41,7 +43,7 @@ describe('التحقق ورسائل التركيب', () => {
     });
 });
 
-describe('اختبار مجلد NFS', () => {
+describe.skipIf(!POSIX)('اختبار مجلد NFS', () => {
     it('خطوات النجاح', async () => {
         const r = await admin.post('/api/v1/storage/test', { server: '127.0.0.1', folder: '/mari-media' });
         expect(r.status).toBe(200);
@@ -62,7 +64,7 @@ describe('اختبار مجلد NFS', () => {
     });
 });
 
-describe('التحويل والمزامنة', () => {
+describe.skipIf(!POSIX)('التحويل والمزامنة', () => {
     it('من المحلي إلى NFS مع مزامنة الأرشيف', async () => {
         const local = S.app.cfg.mediaDir;
         const f = path.join(local, 'renditions', 'abcdefgh12', 'cmaf', 'master.m3u8');
@@ -128,5 +130,43 @@ describe('التحويل والمزامنة', () => {
         expect(st.root).toBe(st.local_dir);
         expect(fs.lstatSync(path.join(root, 'mari-nfs')).isSymbolicLink()).toBe(false);
         expect(S.db.prepare("SELECT COUNT(*) n FROM audit_log WHERE action = 'storage.switch'").get().n).toBe(2);
+    });
+});
+
+// برنامج التشغيل على Windows («Client for NFS» بمسار UNC) — يُختبر على كل الأنظمة بمجلد محلي بدل \\الخادم\المجلد
+describe('Windows: NFS بمسار UNC', () => {
+    let W, wadmin, wport, wsrv, unc;
+    beforeAll(async () => {
+        wsrv = net.createServer((s) => s.end());
+        await new Promise((r) => wsrv.listen(0, '127.0.0.1', r));
+        wport = wsrv.address().port;
+        W = await startServer({ config: (dir) => ({ nfs: { platform: 'win32', skipClientCheck: true, uncPrefix: path.join(dir, 'unc'), port: wport, mountRoot: path.join(dir, 'mnt') } }) });
+        unc = path.join(W.dir, 'unc', '127.0.0.1', 'mari-media');
+        fs.mkdirSync(unc, { recursive: true });
+        makeUser(W.app, 'admin@ksu.edu.sa', 'super_admin');
+        wadmin = await login(W.base, 'admin@ksu.edu.sa');
+    });
+    afterAll(() => { W?.close(); wsrv?.close(); });
+    it('الاختبار والتحويل والمراقبة', async () => {
+        let r = await wadmin.post('/api/v1/storage/test', { server: '127.0.0.1', folder: '/missing' });
+        expect(r.data.steps.at(-1)).toMatchObject({ key: 'mount', code: 'no_folder' });
+        r = await wadmin.post('/api/v1/storage/test', { server: '127.0.0.1', folder: '/mari-media' });
+        expect(r.data.ok).toBe(true);
+        fs.mkdirSync(path.join(W.app.cfg.mediaDir, 'originals', 'winuid0001'), { recursive: true });
+        fs.writeFileSync(path.join(W.app.cfg.mediaDir, 'originals', 'winuid0001', 'source.mp4'), 'x');
+        r = await wadmin.put('/api/v1/storage', { policy: 'nfs', server: '127.0.0.1', folder: '/mari-media', sync: true, warn_gb: 10 });
+        expect(r.data.switched).toBe(true);
+        await W.app.storage.wait();
+        const st = W.app.storage.status();
+        expect(st.platform).toBe('windows');
+        expect(st.root).toBe(unc);
+        expect(fs.readFileSync(path.join(unc, 'originals', 'winuid0001', 'source.mp4'), 'utf8')).toBe('x');
+        fs.renameSync(unc, `${unc}-gone`);
+        W.app.notify.storage = () => {};
+        await W.app.storage.tick();
+        expect(W.app.storage.paused).toBe(true);
+        fs.renameSync(`${unc}-gone`, unc);
+        await W.app.storage.tick();
+        expect(W.app.storage.paused).toBe(false);
     });
 });

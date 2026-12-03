@@ -1,0 +1,19 @@
+#!/bin/sh
+# مرئي — أمر الإدارة على الخادم (يثبّته المثبّت في /usr/local/bin/mari)
+set -eu
+case "${1:-help}" in
+    status) docker ps --filter name=^mari$ --format 'mari: {{.Status}}  ({{.Image}})'; echo "URL: $(sudo -n sed -n 's/^PUBLIC_URL=//p' /etc/mari/mari.env 2>/dev/null || sed -n 's/^PUBLIC_URL=//p' /etc/mari/mari.env 2>/dev/null)" ;;
+    logs) docker logs --tail "${2:-200}" -f mari ;;
+    restart) docker restart mari ;;
+    stop) docker stop mari ;;
+    start) docker start mari ;;
+    admin|reset-password) shift_cmd="$1"; shift; docker exec mari node server/cli.js "$shift_cmd" "$@" ;;
+    backup) docker exec mari node server/cli.js backup /data/backups "${2:-14}" && echo "→ $(sed -n 's/^MARI_DATA=//p' /etc/mari/mari.env)/data/backups" ;;
+    cli) shift; docker exec -it mari node server/cli.js "$@" ;;
+    uninstall)
+        printf 'سيُحذف مرئي (الحاوية والأمر والنسخ اليومي) وتبقى البيانات في %s. متابعة؟ [y/N] ' "$(sed -n 's/^MARI_DATA=//p' /etc/mari/mari.env)"
+        read -r a; [ "$a" = y ] || exit 0
+        docker rm -f mari; rm -f /etc/cron.daily/mari-backup /usr/local/bin/mari
+        echo "تم. الإعدادات في /etc/mari والبيانات باقية." ;;
+    *) echo "mari status | logs [n] | restart | stop | start | admin <email> | reset-password <email> | backup [keep] | cli <args> | uninstall" ;;
+esac

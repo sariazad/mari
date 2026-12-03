@@ -82,6 +82,7 @@ npx vitest run          # الوحدات + الـ API + التكاملات (خو
 - [docs/architecture.md](docs/architecture.md): المكوّنات، ومسار المعالجة، والتسليم الموقّع، والصلاحيات.
 - [docs/workflows.md](docs/workflows.md): رقمنة شريط من المكتبة الفلمية حتى نشره، وسير العمل والأدوار.
 - [docs/storage.md](docs/storage.md): الوسائط على NFS بنفس أسلوب HARMAN.
+- [docs/install-offline.md](docs/install-offline.md): حزمتا التثبيت دون إنترنت — مثبّت Windows ‎(.exe)‎ وحزمة Linux ‎(.run)‎.
 - [docs/customization.md](docs/customization.md): المصطلحات (قناة/فيديو أو ما يختاره المشرف)، تعديل كل نص في الواجهة، ومصمم صفحة كل قناة والصفحة الرئيسية.
 - [docs/integrations.md](docs/integrations.md): التكاملات، وأحداث Webhooks، والرفع الآلي بمفتاح API، والذكاء الاصطناعي داخل الشبكة.
 - [docs/decisions.md](docs/decisions.md): لماذا Node وSQLite ونظام الملفات، وما الذي تغيّر عن نسخة Laravel.

@@ -32,7 +32,7 @@ const dyn = {
     settings: ['tab_branding', 'tab_terms', 'tab_labels', 'tab_portal', 'tab_security', 'tab_storage'],
     storage: [
         'policy_local', 'policy_nfs', ...['reach', 'mount', 'write', 'space', 'archive'].map((x) => `step_${x}`),
-        ...['no_nfs_service', 'unreachable', 'access_denied', 'no_folder', 'no_permission', 'no_helper', 'invalid', 'mount_failed', 'not_writable', 'io_error', 'mismatch', 'failed'].flatMap((x) => [`code_${x}`, `fix_${x}`]),
+        ...['no_nfs_client', 'no_nfs_service', 'unreachable', 'access_denied', 'no_folder', 'no_permission', 'no_helper', 'invalid', 'mount_failed', 'not_writable', 'io_error', 'mismatch', 'failed'].flatMap((x) => [`code_${x}`, `fix_${x}`]),
         ...['syncing', 'switching', 'unavailable'].map((x) => `reason_${x}`), 'space_ok', 'space_low', 'archive_found', 'archive_empty',
     ],
     terms: ['k_coll', 'k_item', 'f_one', 'f_many', 'f_the_one', 'f_the_many', 'g_m', 'g_f'],

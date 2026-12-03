@@ -14,6 +14,8 @@ function loadEnv(file) {
         process.env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
     }
 }
+// MARI_CONFIG: ملف الإعدادات الذي يكتبه المثبّت (Windows: C:\ProgramData\Mari\mari.env، Linux: /etc/mari/mari.env)
+if (process.env.MARI_CONFIG) loadEnv(process.env.MARI_CONFIG);
 loadEnv(path.join(ROOT, '.env'));
 loadEnv(path.join(ROOT, '..', '.env'));
 
@@ -22,6 +24,9 @@ const dataDir = env.DATA_DIR || path.join(ROOT, 'data');
 
 export const config = {
     port: Number(env.PORT || 3000),
+    // HTTPS مباشرة من مرئي (بدون nginx): شهادة PFX أو زوج PEM. HTTP_REDIRECT_PORT يحوّل http → https.
+    tls: env.TLS_PFX || env.TLS_CERT ? { pfx: env.TLS_PFX || null, passphrase: env.TLS_PFX_PASSPHRASE || undefined, cert: env.TLS_CERT || null, key: env.TLS_KEY || null } : null,
+    httpRedirectPort: Number(env.HTTP_REDIRECT_PORT || 0),
     host: env.HOST || '0.0.0.0',
     dataDir,
     distDir: env.DIST_DIR || path.join(ROOT, 'dist'),
