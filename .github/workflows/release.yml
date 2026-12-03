@@ -44,8 +44,8 @@ jobs:
             docker run --rm --network none -v "$PWD/t/payload:/p:ro" ubuntu:$rel sh -ec '
               echo "deb [trusted=yes] file:/p/debs/'$rel' ./" > /tmp/l
               A="-o Dir::Etc::sourcelist=/tmp/l -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0"
-              apt-get $A update -qq
-              DEBIAN_FRONTEND=noninteractive apt-get $A install -y -qq --no-install-recommends docker-ce docker-ce-cli containerd.io docker-compose-plugin >/dev/null
+              apt-get $A update > /tmp/up 2>&1 || { cat /tmp/up; exit 1; }
+              DEBIAN_FRONTEND=noninteractive apt-get $A install -y --no-install-recommends docker-ce docker-ce-cli containerd.io docker-compose-plugin > /tmp/out 2>&1 || { tail -40 /tmp/out; exit 1; }
               docker --version && containerd --version'
           done
       - name: "Test: install, process a video, upgrade"
@@ -82,6 +82,7 @@ jobs:
       - name: Build installer
         shell: pwsh
         run: ./packaging/windows/build.ps1
+        env: { GITHUB_TOKEN: '${{ github.token }}' }
       - name: "Test: unit + API + media pipeline on Windows"
         shell: pwsh
         run: |

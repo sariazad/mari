@@ -22,13 +22,15 @@ for REL in noble jammy; do
     mkdir -p "$PAY/debs/$REL"
     docker run --rm -v "$PAY/debs/$REL:/out" "ubuntu:$REL" sh -ec '
         export DEBIAN_FRONTEND=noninteractive
+        # حالة النظام الأساسي قبل أي أداة: الاعتماديات تُحسب مقابل Ubuntu نظيف، فلا ينقص شيء على الخادم
+        cp /var/lib/dpkg/status /tmp/base-status
         apt-get update -qq && apt-get install -y -qq ca-certificates curl gnupg dpkg-dev >/dev/null
         install -m 0755 -d /etc/apt/keyrings
         curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
         echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release; echo $VERSION_CODENAME) stable" > /etc/apt/sources.list.d/docker.list
         apt-get update -qq
         apt-get clean
-        apt-get install -y -qq --download-only docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin iptables >/dev/null
+        apt-get install -y -qq --download-only -o Dir::State::status=/tmp/base-status docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin iptables >/dev/null
         cp /var/cache/apt/archives/*.deb /out/
         cd /out && dpkg-scanpackages . /dev/null 2>/dev/null | gzip -9 > Packages.gz
         chown -R '"$(id -u):$(id -g)"' /out'

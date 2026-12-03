@@ -8,9 +8,20 @@ Set-Location $root
 $version = (node -p "require('./package.json').version").Trim()
 if ($env:MARI_VERSION) { $version = $env:MARI_VERSION }
 $nodeVersion = (node -p "process.versions.node").Trim()   # نفس نسخة Node التي اختُبر عليها البناء
-$ffmpegUrl = 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n7.1-latest-win64-gpl-7.1.zip'
-$packagerUrl = 'https://github.com/shaka-project/shaka-packager/releases/download/v3.9.3/packager-win-x64.exe'
-$winswUrl = 'https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW-x64.exe'
+# روابط الأدوات تُستخرج من GitHub API حتى لا تنكسر عند تغيّر أسماء الملفات
+function Get-Asset([string]$repo, [string]$tag, [string[]]$patterns) {
+    $h = @{ 'User-Agent' = 'mari-build' }
+    if ($env:GITHUB_TOKEN) { $h.Authorization = "Bearer $env:GITHUB_TOKEN" }
+    $rel = Invoke-RestMethod -Headers $h "https://api.github.com/repos/$repo/releases/$tag"
+    foreach ($p in $patterns) {
+        $a = $rel.assets | Where-Object { $_.name -match $p } | Sort-Object name -Descending | Select-Object -First 1
+        if ($a) { Write-Host "   $repo → $($a.name)"; return $a.browser_download_url }
+    }
+    throw "no asset in $repo $tag matching $patterns. Found: $($rel.assets.name -join ', ')"
+}
+$ffmpegUrl = Get-Asset 'BtbN/FFmpeg-Builds' 'latest' @('^ffmpeg-n7\.\d+-latest-win64-gpl-7\.\d+\.zip$', '^ffmpeg-n\d+\.\d+-latest-win64-gpl-\d+\.\d+\.zip$', '^ffmpeg-master-latest-win64-gpl\.zip$')
+$packagerUrl = Get-Asset 'shaka-project/shaka-packager' 'tags/v3.9.3' @('^packager-win-x64\.exe$', 'packager.*win.*x64.*\.exe$')
+$winswUrl = Get-Asset 'winsw/winsw' 'tags/v2.12.0' @('^WinSW-x64\.exe$', '^WinSW\.NET461\.exe$')
 
 $work = Join-Path $root 'packaging\windows\work'
 $stage = Join-Path $root 'packaging\windows\stage'
