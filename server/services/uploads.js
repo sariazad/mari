@@ -36,6 +36,7 @@ export function registerUploads(r, app) {
 
     r.post(BASE, { raw: true, tag: 'uploads', summary: 'بدء رفع ملف لسجل (Upload-Length + Upload-Metadata: filename, item, label)' }, (ctx) => {
         const length = Number(ctx.req.headers['upload-length']);
+        if (app.storage?.paused) fail(503, 'storage_unavailable');
         if (!Number.isInteger(length) || length <= 0) fail(400, 'missing');
         if (length > cfg.uploadMaxBytes) fail(413, 'too_big');
         const meta = parseMeta(ctx.req.headers['upload-metadata']);
@@ -56,6 +57,7 @@ export function registerUploads(r, app) {
     });
 
     r.patch(`${BASE}/:id`, { raw: true, tag: 'uploads', summary: 'إرسال جزء (application/offset+octet-stream)' }, async (ctx) => {
+        if (app.storage?.paused) fail(503, 'storage_unavailable');
         const u = own(ctx);
         if (ctx.req.headers['content-type'] !== 'application/offset+octet-stream') fail(415, 'file_type');
         if (Number(ctx.req.headers['upload-offset']) !== u.offset) return reply(ctx, 409, { 'Upload-Offset': String(u.offset) });

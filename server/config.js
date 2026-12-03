@@ -35,6 +35,13 @@ export const config = {
 
     // الأرشيف: الأصول ومقاطع البث. على الخادم: مجلد NFS من خادم التخزين (مثل خوادم HARMAN).
     mediaDir: env.MEDIA_DIR || path.join(dataDir, 'media'),
+    // التخزين الشبكي من الإعدادات (مثل HARMAN): مرئي يركّب مجلد NFS بنفسه عبر مساعد صغير بصلاحية root.
+    nfs: {
+        helper: env.MARI_NFS_HELPER || '/usr/local/sbin/mari-nfs',
+        sudo: env.MARI_NFS_SUDO !== '0',
+        mountRoot: env.MARI_NFS_ROOT || '/mnt',
+        port: Number(env.MARI_NFS_PORT || 2049),
+    },
     // عمل مؤقت للتحويل: قرص محلي سريع، لا يوضع على NFS.
     scratchDir: env.SCRATCH_DIR || path.join(dataDir, 'scratch'),
 

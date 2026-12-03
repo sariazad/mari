@@ -20,6 +20,9 @@ services:
       - mari-data:/data
       - ${MEDIA_PATH:-./data/media}:/media
       - ${SCRATCH_PATH:-mari-scratch}:/scratch
+    # تركيب NFS من «الإعدادات ← التخزين» داخل الحاوية (بدلاً من MEDIA_PATH)
+    cap_add: [SYS_ADMIN, DAC_READ_SEARCH]
+    security_opt: ["apparmor=unconfined"]
     expose: ["3000"]
   nginx:
     image: nginx:1.27-alpine

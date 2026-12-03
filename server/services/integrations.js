@@ -11,7 +11,7 @@ import { run as exec } from '../media/run.js';
 
 export const INTEGRATION_KINDS = ['smtp', 'sms', 'ldap', 'oidc', 'calendar', 'webhook', 'ai', 'zoom'];
 const SECRET_KEYS = ['password', 'client_secret', 'bind_password', 'api_key', 'secret', 'secret_token'];
-export const WEBHOOK_EVENTS = ['item.created', 'item.workflow', 'item.published', 'item.unpublished', 'asset.ready', 'asset.failed', 'asset.transcribed', 'share.created'];
+export const WEBHOOK_EVENTS = ['item.created', 'item.workflow', 'item.published', 'item.unpublished', 'asset.ready', 'asset.failed', 'asset.transcribed', 'share.created', 'storage.low', 'storage.down'];
 const UA = "Mari/1.0 (+KSU)";
 
 export function makeIntegrations(app) {

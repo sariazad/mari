@@ -9,6 +9,8 @@ const T = {
     review: { ar: ['بانتظار الاعتماد: {title}', '{item?أُرسل|أُرسلت} {the_item} «{title}» ({catalog}) للمراجعة في {the_coll} «{collection}».', 'مراجعة {the_item}'], en: ['Awaiting approval: {title}', 'The {item} “{title}” ({catalog}) in the {coll} “{collection}” was sent for review.', 'Review {item}'] },
     published: { ar: ['نُشر: {title}', '{item?نُشر|نُشرت} {the_item} «{title}» في البوابة.', 'مشاهدة'], en: ['Published: {title}', 'The {item} “{title}” is now on the portal.', 'Watch'] },
     failed: { ar: ['فشلت معالجة ملف: {title}', 'تعذّرت معالجة «{file}» في {the_item} «{title}».\n{reason}', 'فتح الملفات'], en: ['Processing failed: {title}', 'Processing “{file}” failed for “{title}”.\n{reason}', 'Open files'] },
+    storage_low: { ar: ['تنبيه: مساحة التخزين منخفضة ({free_gb} GB)', 'المساحة المتبقية في تخزين الوسائط ({where}) وصلت إلى {free_gb} GB من {total_gb} GB، وهي أقل من حد التنبيه ({threshold} GB).\nوسّع المساحة أو انقل الأرشيف قبل أن يتوقف الرفع والمعالجة.', 'إعدادات التخزين'], en: ['Warning: low storage ({free_gb} GB free)', 'Free space on media storage ({where}) is down to {free_gb} GB of {total_gb} GB, below the warning threshold ({threshold} GB).\nExpand it or move the archive before uploads and processing stop.', 'Storage settings'] },
+    storage_down: { ar: ['تعذّر الوصول لتخزين الوسائط', 'تعذّر تركيب مجلد NFS ‏{server}:{folder} ({reason}). الرفع والمعالجة متوقفان مؤقتاً وسيُعاد المحاولة تلقائياً كل 5 دقائق.', 'إعدادات التخزين'], en: ['Media storage unreachable', 'Could not mount the NFS folder {server}:{folder} ({reason}). Uploads and processing are paused and will retry every 5 minutes.', 'Storage settings'] },
     transcribed: { ar: ['اكتمل التفريغ الصوتي: {title}', 'أصبح كلام «{file}» نصاً قابلاً للبحث، مع ترجمة مصاحبة في المشغّل.', 'فتح {the_item}'], en: ['Transcript ready: {title}', 'Speech in “{file}” is now searchable text, with captions in the player.', 'Open {item}'] },
 };
 const fill = (s, p) => String(s).replace(/\{(\w+)\}/g, (m, k) => (p[k] != null ? p[k] : ''));
@@ -59,6 +61,15 @@ export function makeNotify(app) {
         },
         itemCreated(itemId) { bg(() => { const it = itemInfo(itemId); if (it) I().emit('item.created', it.data); }); },
         shareCreated(itemId, share) { bg(() => { const it = itemInfo(itemId); if (it) I().emit('share.created', { item: it.data, share }); }); },
+        /** التخزين: مساحة منخفضة أو انقطاع NFS — بريد لمن يدير الإعدادات ورسالة نصية لأرقام التنبيه. */
+        storage(kind, params) {
+            bg(async () => {
+                I().emit(`storage.${kind}`, params);
+                await mail(recipients('settings', 'update', null), `storage_${kind}`, params, `${app.cfg.publicUrl}/app/settings/storage`);
+                const sms = kind === 'low' ? `مرئي: المساحة المتبقية في التخزين ${params.free_gb} GB (الحد ${params.threshold} GB)` : `مرئي: تعذّر الوصول لتخزين NFS ${params.server}:${params.folder} — الرفع والمعالجة متوقفان`; // i18n-ok: رسالة نصية للفريق
+                for (const to of I().alertNumbers()) await I().sendSms({ to, message: sms }).catch(() => {});
+            });
+        },
         /** حالة ملف: جاهز أو فاشل (بريد لمن يعيد المعالجة + رسالة نصية لأرقام التنبيه) أو اكتمل تفريغه. */
         asset(asset, event) {
             bg(async () => {

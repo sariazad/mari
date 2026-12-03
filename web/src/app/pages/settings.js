@@ -7,12 +7,13 @@ import { toast, errText, mount, confirm } from '../../core/ui.js';
 import { applyBranding } from '../../core/theme.js';
 import { pageHead } from '../main.js';
 import { designer } from '../components/designer.js';
+import { storageTab } from './storage-tab.js';
 import './settings.css';
 import { TERM_PRESETS, TERM_KEYS, normalizeTerms, fillTerms, arDefinite } from '../../../../shared/terms.js';
 
 const TABS = ['branding', 'terms', 'labels', 'portal', 'security', 'storage'];
 
-export default async function settings({ root, params, can }) {
+export default async function settings({ root, params, can, ws }) {
     const tab = TABS.includes(params[0]) ? params[0] : 'branding';
     const canEdit = can('settings', 'update');
     const body = h('div');
@@ -28,6 +29,11 @@ export default async function settings({ root, params, can }) {
         });
     }
 
+    if (tab === 'storage') {
+        const s = await api('settings');
+        return storageTab({ root: body, canEdit, ws, info: s.storage });
+    }
+
     mount(body, () => api('settings'), (s) => {
         if (tab === 'branding') return brandingTab(s, canEdit, save);
         if (tab === 'terms') return termsTab(s, canEdit, save);
@@ -40,10 +46,7 @@ export default async function settings({ root, params, can }) {
                 h('div.hint-box', icon('shield'), h('div', t('settings.security_facts'))),
                 canEdit ? h('button.btn.primary', { type: 'button', style: { justifySelf: 'start' }, on: { click: () => save('security', sec) } }, icon('save'), t('common.save')) : null));
         }
-        const st = s.storage;
-        return h('div.card', h('div.card-b', { style: { display: 'grid', gap: '14px', maxWidth: '760px' } },
-            h('dl.kv', h('dt', t('settings.media_dir')), h('dd.mono', st.media_dir), h('dt', t('settings.scratch_dir')), h('dd.mono', st.scratch_dir), h('dt', t('settings.encoder')), h('dd.mono', st.encoder), h('dt', t('settings.workers')), h('dd.num', fmtNum(st.transcode_workers))),
-            h('div.hint-box', icon('hard-drive'), h('div', t('settings.storage_hint')))));
+        return null;
     });
 }
 

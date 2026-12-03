@@ -272,7 +272,7 @@ export function makePipeline(app) {
         WHERE id = (SELECT id FROM jobs WHERE state = 'queued' AND run_after <= ? AND ${LANE_SQL} = ? ORDER BY id LIMIT 1) RETURNING *`);
 
     function tick() {
-        if (cfg.noWorkers || stopped) return;
+        if (cfg.noWorkers || stopped || app.storage?.paused) return;
         for (const lane of ['transcode', 'asr', 'other']) {
             const limit = cfg.workers[lane] ?? 1;
             while (busy[lane] < limit) {
@@ -318,6 +318,12 @@ export function makePipeline(app) {
     function stop() { stopped = true; clearInterval(timer); }
 
     /** للاختبارات والأوامر: يشغّل الطابور حتى يفرغ. */
+    /** ينتظر انتهاء المهام الجارية فقط (دون بدء جديدة) — قبل تحويل التخزين. */
+    async function settle(timeoutMs = 600_000) {
+        const t0 = Date.now();
+        while (inflight.size && Date.now() - t0 < timeoutMs) await Promise.race([...inflight, new Promise((r) => setTimeout(r, 1000))]);
+        return !inflight.size;
+    }
     async function drain(timeoutMs = 600_000) {
         const t0 = Date.now();
         for (;;) {
@@ -331,7 +337,7 @@ export function makePipeline(app) {
         }
     }
 
-    return { transition, failAsset, ingest, retry, enqueue, summary, start, stop, drain, tick, orchestrate, requestTranscript };
+    return { transition, failAsset, ingest, retry, enqueue, summary, start, stop, drain, settle, tick, orchestrate, requestTranscript };
 }
 
 function hashFile(file) {

@@ -23,6 +23,7 @@ import { makeDelivery } from './services/delivery.js';
 import { registerUploads } from './services/uploads.js';
 import { makePortal, registerPortal } from './services/portal.js';
 import { makeDesign, registerDesign } from './services/design.js';
+import { makeStorage, registerStorage } from './services/storage.js';
 import { makeIntegrations, registerIntegrations } from './services/integrations.js';
 import { makeNotify } from './services/notify.js';
 import { makeZoom, registerZoom } from './services/zoom.js';
@@ -65,6 +66,7 @@ export function createApp(opts = {}) {
     app.delivery = makeDelivery(app);
     app.pipeline = makePipeline(app);
     app.design = makeDesign(app);
+    app.storage = makeStorage(app);
     app.portal = makePortal(app);
     app.integrations = makeIntegrations(app);
     app.notify = makeNotify(app);
@@ -80,6 +82,7 @@ export function createApp(opts = {}) {
     const pruneUploads = registerUploads(r, app);
     registerPortal(r, app);
     registerDesign(r, app);
+    registerStorage(r, app);
     registerIntegrations(r, app);
     registerZoom(r, app);
     registerResourceRoutes(r, app);
@@ -131,7 +134,7 @@ export function createApp(opts = {}) {
             serveStatic(req, res, url.pathname);
         } catch (e) {
             status = e instanceof HttpError ? e.status : /constraint/i.test(e.message || '') ? 409 : e.status || 500;
-            const body = e instanceof HttpError || e.status ? { error: e.code || e.message, ...(e.errors ? { errors: e.errors } : {}), ...(e.until ? { until: e.until } : {}), ...(e.problems ? { problems: e.problems } : {}) }
+            const body = e instanceof HttpError || e.status ? { error: e.code || e.message, ...(e.errors ? { errors: e.errors } : {}), ...(e.until ? { until: e.until } : {}), ...(e.problems ? { problems: e.problems } : {}), ...(e.steps ? { steps: e.steps } : {}) }
                 : status === 409 ? { error: 'conflict' } : { error: 'server_error' };
             if (status >= 500) log({ level: 'error', msg: e.message, stack: String(e.stack || '').split('\n').slice(0, 4).join(' | '), path: url.pathname });
             send(res, status, body, ctx.setCookie ? { 'Set-Cookie': ctx.setCookie } : {});
@@ -199,10 +202,13 @@ export function createApp(opts = {}) {
     if (!opts.noScheduler) {
         timers.push(setInterval(() => safe(pruneUploads), 3600_000));
         timers.push(setInterval(() => safe(() => app.integrations.deliverWebhooks()), 30_000));
-        timers.push(setInterval(() => safe(() => app.zoom.processQueue()), 15_000));
+        timers.push(setInterval(() => safe(() => (app.storage.paused ? null : app.zoom.processQueue())), 15_000));
+        timers.push(setInterval(() => safe(() => app.storage.tick()), 5 * 60_000));
         timers.push(setInterval(() => safe(() => run(db, "DELETE FROM integration_logs WHERE at < datetime('now', '-90 days')")), 24 * 3600_000));
         timers.push(setInterval(() => safe(() => run(db, 'DELETE FROM sessions WHERE revoked = 1 OR last_seen < ?', Date.now() - 30 * 86400_000)), 6 * 3600_000));
     }
+    // التخزين أولاً: إن كانت السياسة NFS يُركَّب قبل أن يكتب أي عامل
+    app.ready = safe(() => app.storage.init());
     if (!opts.noWorkers && !cfg.noWorkers) app.pipeline.start();
 
     return {

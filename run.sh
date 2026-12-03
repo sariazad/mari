@@ -34,7 +34,9 @@ fi
 docker compose down --remove-orphans >/dev/null 2>&1 || true
 docker build -t mari .
 docker rm -f mari >/dev/null 2>&1 || true
+# SYS_ADMIN: ليتمكن مرئي من تركيب مجلد NFS المحدد في «الإعدادات ← التخزين» (مثل HARMAN)
 docker run -d --name mari --restart unless-stopped -p "${PORT}:3000" \
+    --cap-add SYS_ADMIN --cap-add DAC_READ_SEARCH --security-opt apparmor=unconfined \
     -v mari-data:/data -v mari-media:/media \
     -e APP_SECRET="$(cat .mari-secret)" -e SEED_DEMO=1 -e PUBLIC_URL="$PUBLIC_URL" \
     mari >/dev/null

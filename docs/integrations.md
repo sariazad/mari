@@ -34,6 +34,8 @@
 - `asset.failed`
 - `asset.transcribed`
 - `share.created`
+- `storage.low` (المساحة المتبقية أقل من حد التنبيه)
+- `storage.down` (تعذّر تركيب مجلد NFS)
 
 مثال لحمولة الحدث:
 
