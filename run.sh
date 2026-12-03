@@ -8,7 +8,18 @@ cd "$(dirname "$0")"
 ADMIN_EMAIL="${1:-${ADMIN_EMAIL:-sari@ksu.edu.sa}}"
 PORT="${PORT:-3000}"
 
-git pull --ff-only 2>/dev/null || true
+# آخر نسخة من GitHub — وإن تعذّر السحب نتوقف بوضوح بدل تشغيل نسخة قديمة بصمت
+BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+if [ "$BRANCH" != "main" ]; then
+    echo "⚠ الفرع الحالي $BRANCH — التحويل إلى main"
+    git checkout main || { echo "✖ تعذّر التحويل إلى main (احفظ تعديلاتك أو تجاهلها: git stash)"; exit 1; }
+fi
+if ! git pull --ff-only origin main; then
+    echo "✖ تعذّر سحب آخر نسخة من GitHub."
+    echo "  إن كانت لديك تعديلات محلية لا تحتاجها:  git fetch origin && git reset --hard origin/main"
+    exit 1
+fi
+echo "✔ النسخة: $(git log -1 --format='%h %s')"
 
 # سر ثابت يُنشأ مرة واحدة (تغييره يُنهي الجلسات والروابط) — ولا يُرفع على GitHub
 [ -f .mari-secret ] || openssl rand -hex 32 > .mari-secret
@@ -40,5 +51,5 @@ echo ' ✔'
 docker exec mari node server/cli.js admin "$ADMIN_EMAIL"
 
 echo
-echo "✔ مرئي يعمل: $PUBLIC_URL"
+echo "✔ مرئي يعمل ($(git log -1 --format=%h)): $PUBLIC_URL"
 echo "  لوحة التحكم: $PUBLIC_URL/app"
