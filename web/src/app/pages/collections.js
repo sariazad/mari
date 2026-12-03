@@ -1,4 +1,4 @@
-// مرئي — المجموعات: الاسم والرابط ومستوى الوصول الافتراضي، ومنشئ الحقول المخصصة لكل مجموعة.
+// مرئي — القنوات (المجموعات): الاسم والرابط ومستوى الوصول الافتراضي، منشئ الحقول المخصصة، ورابط مصمم صفحة كل قناة.
 import { h, icon, clear } from '../../core/dom.js';
 import { t, fmtNum, pick, opt } from '../../core/i18n.js';
 import { api, post, put, del } from '../../core/api.js';
@@ -20,6 +20,8 @@ export default async function collections({ root, can }) {
             schema.length ? h('div.small.faint', schema.map((f) => pick(f, 'label')).join(t('common.sep'))) : null,
             h('div.actions', { style: { marginTop: 'auto' } },
                 h('a.btn.sm', { href: `/app/items?f_collection_id=${c.id}` }, icon('film'), t('nav.items')),
+                h('a.btn.sm', { href: `/app/collections/${c.id}/design` }, icon('palette'), t('coll.design')),
+                h('a.btn.sm.icon.ghost', { href: `/c/${c.slug}`, target: '_blank', rel: 'noopener', 'aria-label': t('coll.open_page'), title: t('coll.open_page') }, icon('link')),
                 can('collections', 'update') ? h('button.btn.sm', { type: 'button', on: { click: () => edit(c) } }, icon('edit'), t('common.edit')) : null,
                 can('collections', 'delete') && !c.items_count ? h('button.btn.sm.icon.ghost', { type: 'button', 'aria-label': t('common.delete'), on: { click: async () => { if (await confirm(t('coll.delete_confirm'), { danger: true })) { try { await del(`collections/${c.id}`); invalidateRef('collections'); load(); } catch (e) { toast(errText(e), 'bad'); } } } } }, icon('trash')) : null)));
     })) : empty(t('coll.empty'))));

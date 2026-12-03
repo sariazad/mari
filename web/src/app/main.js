@@ -12,6 +12,7 @@ const ROUTES = [
     [/^\/app\/?$/, 'dashboard', () => import('./pages/dashboard.js')],
     [/^\/app\/items\/(\d+)(?:\/(\w+))?\/?$/, 'items', () => import('./pages/item.js')],
     [/^\/app\/items\/?$/, 'items', () => import('./pages/items.js')],
+    [/^\/app\/collections\/(\d+)\/design\/?$/, 'collections', () => import('./pages/channel-design.js')],
     [/^\/app\/collections\/?$/, 'collections', () => import('./pages/collections.js')],
     [/^\/app\/pipeline(?:\/(\w+))?\/?$/, 'pipeline', () => import('./pages/pipeline.js')],
     [/^\/app\/users(?:\/(\w+))?\/?$/, 'users', () => import('./pages/users.js')],
@@ -45,7 +46,7 @@ async function boot() {
     if (subs.length) state.ws.sub(...subs);
     state.ws.on('branding', (b) => applyBranding(b));
     renderShell();
-    onLang(() => { renderShell(); api('me', { method: 'PUT', body: { lang: getLang() } }).catch(() => {}); });
+    onLang((l, why) => { renderShell(); if (why !== 'custom') api('me', { method: 'PUT', body: { lang: getLang() } }).catch(() => {}); });
     window.addEventListener('popstate', route);
     document.addEventListener('click', (e) => {
         const a = e.target.closest('a[href^="/app"]');

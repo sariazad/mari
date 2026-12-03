@@ -3,12 +3,13 @@
 import { one, all } from '../db.js';
 import { grantsOf } from '../auth.js';
 import { can } from '../../shared/permissions.js';
+import { fillTerms } from '../../shared/terms.js';
 
 const T = {
-    review: { ar: ['بانتظار الاعتماد: {title}', 'أُرسل السجل «{title}» ({catalog}) للمراجعة في مجموعة {collection}.', 'مراجعة السجل'], en: ['Awaiting approval: {title}', 'The record “{title}” ({catalog}) in {collection} was sent for review.', 'Review record'] },
-    published: { ar: ['نُشر: {title}', 'نُشر السجل «{title}» في البوابة.', 'مشاهدة'], en: ['Published: {title}', 'The record “{title}” is now on the portal.', 'Watch'] },
-    failed: { ar: ['فشلت معالجة ملف: {title}', 'تعذّرت معالجة «{file}» في السجل «{title}».\n{reason}', 'فتح الملفات'], en: ['Processing failed: {title}', 'Processing “{file}” failed for “{title}”.\n{reason}', 'Open files'] },
-    transcribed: { ar: ['اكتمل التفريغ الصوتي: {title}', 'أصبح كلام «{file}» نصاً قابلاً للبحث، مع ترجمة مصاحبة في المشغّل.', 'فتح السجل'], en: ['Transcript ready: {title}', 'Speech in “{file}” is now searchable text, with captions in the player.', 'Open record'] },
+    review: { ar: ['بانتظار الاعتماد: {title}', '{item?أُرسل|أُرسلت} {the_item} «{title}» ({catalog}) للمراجعة في {the_coll} «{collection}».', 'مراجعة {the_item}'], en: ['Awaiting approval: {title}', 'The {item} “{title}” ({catalog}) in the {coll} “{collection}” was sent for review.', 'Review {item}'] },
+    published: { ar: ['نُشر: {title}', '{item?نُشر|نُشرت} {the_item} «{title}» في البوابة.', 'مشاهدة'], en: ['Published: {title}', 'The {item} “{title}” is now on the portal.', 'Watch'] },
+    failed: { ar: ['فشلت معالجة ملف: {title}', 'تعذّرت معالجة «{file}» في {the_item} «{title}».\n{reason}', 'فتح الملفات'], en: ['Processing failed: {title}', 'Processing “{file}” failed for “{title}”.\n{reason}', 'Open files'] },
+    transcribed: { ar: ['اكتمل التفريغ الصوتي: {title}', 'أصبح كلام «{file}» نصاً قابلاً للبحث، مع ترجمة مصاحبة في المشغّل.', 'فتح {the_item}'], en: ['Transcript ready: {title}', 'Speech in “{file}” is now searchable text, with captions in the player.', 'Open {item}'] },
 };
 const fill = (s, p) => String(s).replace(/\{(\w+)\}/g, (m, k) => (p[k] != null ? p[k] : ''));
 const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -31,7 +32,8 @@ export function makeNotify(app) {
     async function mail(users, kind, params, link) {
         for (const u of users) {
             const lang = u.lang === 'en' ? 'en' : 'ar';
-            const [subject, body, cta] = T[kind][lang].map((s) => fill(s, { ...params, title: lang === 'en' ? params.title_en || params.title : params.title }));
+            const terms = app.terms();
+            const [subject, body, cta] = T[kind][lang].map((s) => fill(fillTerms(s, terms, lang), { ...params, title: lang === 'en' ? params.title_en || params.title : params.title }));
             const dir = lang === 'ar' ? 'rtl' : 'ltr';
             const html = `<div dir="${dir}" style="font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:1.8;color:#142030">
 <p>${escHtml(body).replace(/\n/g, '<br>')}</p>

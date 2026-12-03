@@ -5,6 +5,8 @@ import { fail, readJson } from '../http.js';
 import { hashPassword, passwordProblems, randomToken } from '../security.js';
 import { MODULE_KEYS, ACTIONS, SCOPES } from '../../shared/permissions.js';
 import { coerce } from '../../shared/resources.js';
+import { normalizeTerms } from '../../shared/terms.js';
+import { normalizeDesign, designForAudit } from '../../shared/page-design.js';
 import { dirSize } from '../media/paths.js';
 import { IN_FLIGHT } from './pipeline.js';
 
@@ -186,13 +188,13 @@ export function registerAdmin(r, app) {
     r.get('/api/public/branding', { public: true, tag: 'settings', summary: 'الهوية البصرية (للواجهات)' }, () => app.publicBranding());
     r.get('/api/v1/settings', { tag: 'settings', summary: 'إعدادات النظام' }, (ctx) => {
         app.auth.need(ctx, 'settings', 'view');
-        return { branding: app.publicBranding(), security: { mfa_required_roles: [], ...app.getSetting('security', {}) }, fonts: FONTS,
+        return { branding: app.publicBranding(), terms: app.terms(), labels: app.getSetting('labels', { ar: {}, en: {} }), home_design: normalizeDesign(app.getSetting('home_design', null), 'home'), security: { mfa_required_roles: [], ...app.getSetting('security', {}) }, fonts: FONTS,
             storage: { media_dir: app.cfg.mediaDir, scratch_dir: app.cfg.scratchDir, encoder: app.cfg.encoder, transcode_workers: app.cfg.workers.transcode } };
     });
-    r.put('/api/v1/settings/:section', { tag: 'settings', summary: 'تعديل قسم: branding | security' }, async (ctx) => {
+    r.put('/api/v1/settings/:section', { tag: 'settings', summary: 'تعديل قسم: branding | terms | labels | home_design | security' }, async (ctx) => {
         app.auth.need(ctx, 'settings', 'update');
-        const b = await readJson(ctx.req, 1_000_000);
         const sec = ctx.params.section;
+        const b = await readJson(ctx.req, sec === 'home_design' ? 6_000_000 : 1_000_000);
         const before = app.getSetting(sec, {});
         let next;
         if (sec === 'branding') {
@@ -204,13 +206,30 @@ export function registerAdmin(r, app) {
             if ('default_lang' in b && ['ar', 'en'].includes(b.default_lang)) next.default_lang = b.default_lang;
             if ('calendar' in b && ['gregory', 'hijri', 'both'].includes(b.calendar)) next.calendar = b.calendar;
             if ('logo' in b) next.logo = b.logo ? coerce({ key: 'logo', type: 'image', maxKb: 300 }, b.logo) : null;
+        } else if (sec === 'terms') {
+            next = normalizeTerms(b);
+        } else if (sec === 'labels') {
+            // نصوص الواجهة المعدّلة: مفتاح القاموس ← النص الجديد، لكل لغة. القيمة الفارغة تعني الرجوع للأصل.
+            next = { ar: {}, en: {} };
+            for (const l of ['ar', 'en']) {
+                const src = b[l] && typeof b[l] === 'object' ? b[l] : {};
+                for (const [k, v] of Object.entries(src).slice(0, 3000)) {
+                    if (!/^[a-z][a-z0-9_]*(\.[a-z0-9_]+){0,4}$/.test(k) || k.length > 80) fail(422, 'invalid', { errors: [{ field: `labels.${l}.${k}`, code: 'invalid' }] });
+                    const val = String(v ?? '').replace(/<[^>]*>/g, '').slice(0, 600);
+                    if (val.trim()) next[l][k] = val;
+                }
+            }
+        } else if (sec === 'home_design') {
+            next = normalizeDesign(b, 'home');
         } else if (sec === 'security') {
             next = { mfa_required_roles: [].concat(b.mfa_required_roles || []).map(String).slice(0, 20) };
         } else fail(404, 'not_found');
         app.setSetting(sec, next);
-        app.audit.record(app.auth.actorOf(ctx), `settings.${sec}`, 'settings', sec, before, next);
-        if (sec === 'branding') app.hub?.publish('dashboard', 'branding', app.publicBranding());
-        return { ok: true, value: sec === 'branding' ? app.publicBranding() : next };
+        if (sec === 'home_design') app.audit.record(app.auth.actorOf(ctx), 'settings.home_design', 'settings', sec, designForAudit(before), designForAudit(next));
+        else app.audit.record(app.auth.actorOf(ctx), `settings.${sec}`, 'settings', sec, before, next);
+        const visual = ['branding', 'terms', 'labels', 'home_design'].includes(sec);
+        if (visual) app.hub?.publish('dashboard', 'branding', app.publicBranding());
+        return { ok: true, value: visual ? app.publicBranding() : next };
     });
 
     /* ───────── سجل التدقيق ───────── */

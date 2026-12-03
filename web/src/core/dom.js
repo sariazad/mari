@@ -12,7 +12,7 @@ export function h(tag, attrs, ...children) {
         if (v == null || v === false) continue;
         if (k === 'on') for (const [ev, fn] of Object.entries(v)) el.addEventListener(ev, fn);
         else if (k === 'class') el.className += (el.className ? ' ' : '') + v;
-        else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+        else if (k === 'style' && typeof v === 'object') { for (const [sk, sv] of Object.entries(v)) { if (sv == null || sv === '') continue; if (sk.startsWith('--')) el.style.setProperty(sk, String(sv)); else el.style[sk] = sv; } }
         else if (k === 'html') el.innerHTML = v; // فقط لمحتوى SVG مولَّد داخلياً
         else if (k in el && typeof v !== 'string' && k !== 'list') el[k] = v;
         else el.setAttribute(k, v === true ? '' : v);
@@ -100,6 +100,9 @@ const P = {
     'hard-drive': 'M22 12H2M5.5 5.1L2 12v6a2 2 0 002 2h16a2 2 0 002-2v-6l-3.5-6.9A2 2 0 0016.8 4H7.2a2 2 0 00-1.7 1.1zM6 16h.01M10 16h.01',
     share: 'M18 8a3 3 0 100-6 3 3 0 000 6zM6 15a3 3 0 100-6 3 3 0 000 6zM18 22a3 3 0 100-6 3 3 0 000 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4',
     archive: 'M21 8v13H3V8M1 3h22v5H1zM10 12h4',
+    palette: 'M12 22a10 10 0 110-20c5.5 0 10 4 10 9a5 5 0 01-5 5h-1.8a1.7 1.7 0 00-1.2 2.9A1.7 1.7 0 0112 22zM7.5 11.5h.01M10.5 7.5h.01M15.5 7.5h.01M17.5 11.5h.01',
+    layout: 'M3 3h18v18H3zM3 9h18M9 21V9',
+    type: 'M4 7V4h16v3M9 20h6M12 4v16',
     tag: 'M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L2 12V2h10l8.6 8.6a2 2 0 010 2.8zM7 7h.01',
     columns: 'M12 3h7a2 2 0 012 2v14a2 2 0 01-2 2h-7m0-18H5a2 2 0 00-2 2v14a2 2 0 002 2h7m0-18v18',
     award: 'M12 15a7 7 0 100-14 7 7 0 000 14zM8.2 13.9L7 23l5-3 5 3-1.2-9.1', box: 'M21 16V8l-9-5-9 5v8l9 5zM3.3 7L12 12l8.7-5M12 22V12',

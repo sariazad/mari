@@ -72,21 +72,41 @@ export function registerPortal(r, app) {
     const { db } = app;
     const P = app.portal;
 
-    r.get('/api/public/home', { public: true, tag: 'portal', summary: 'الصفحة الرئيسية: المجموعات وأحدث المواد' }, (ctx) => {
+    const SORT_SQL = { newest: 'COALESCE(i.published_at, i.updated_at) DESC', oldest: 'COALESCE(i.published_at, i.updated_at) ASC', title: 'i.title_ar COLLATE NOCASE ASC', catalog: 'i.catalog_number IS NULL, i.catalog_number ASC' };
+    /** بطاقة المادة المميّزة إن كانت متاحة لهذا الزائر (وإلا لا تظهر). */
+    const featuredCard = (ctx, uid, collectionId) => {
+        if (!uid) return null;
+        const where = collectionId ? 'i.uid = ? AND i.collection_id = ?' : 'i.uid = ?';
+        const r = P.items(ctx, { where, args: collectionId ? [uid, collectionId] : [uid], size: 1 }).rows[0];
+        if (!r) return null;
+        const d = one(db, 'SELECT description_ar, description_en FROM items WHERE uid = ?', uid);
+        return { ...r, description_ar: d?.description_ar || '', description_en: d?.description_en || '' };
+    };
+
+    r.get('/api/public/home', { public: true, tag: 'portal', summary: 'الصفحة الرئيسية: تصميمها، القنوات، المميّز، وأحدث المواد' }, (ctx) => {
         const L = P.listable(ctx);
-        const collections = all(db, `SELECT c.id, c.slug, c.name_ar, c.name_en, c.description_ar, c.description_en,
+        const design = app.design.homeDesign();
+        const collections = all(db, `SELECT c.id, c.slug, c.name_ar, c.name_en, c.description_ar, c.description_en, c.design,
             (SELECT COUNT(*) FROM items i WHERE i.collection_id = c.id AND ${L.sql}) items
-            FROM collections c WHERE c.listed = 1 ORDER BY c.sort, c.name_ar`, ...L.args);
-        return { collections, latest: P.items(ctx, { size: 12 }).rows, signed_in: !!ctx.actor };
+            FROM collections c WHERE c.listed = 1 ORDER BY c.sort, c.name_ar`, ...L.args).map(({ design: raw, ...c }) => {
+            const cd = app.design.publicDesign(app.design.channelDesign({ design: raw }), `c${c.id}`);
+            return { ...c, theme: app.design.themeOf(cd), cover: cd.hero.cover, logo: cd.hero.logo, bg: cd.background };
+        });
+        return { design: app.design.publicDesign(design, 'home'), collections, featured: featuredCard(ctx, design.featured.uid), latest: P.items(ctx, { size: design.grid.page_size, order: SORT_SQL[design.grid.sort] }).rows, signed_in: !!ctx.actor };
     });
 
-    r.get('/api/public/collections/:slug', { public: true, tag: 'portal', summary: 'مواد مجموعة (q للتصفية)' }, (ctx) => {
-        const c = one(db, 'SELECT id, slug, name_ar, name_en, description_ar, description_en FROM collections WHERE slug = ? AND listed = 1', ctx.params.slug) || fail(404, 'not_found');
+    r.get('/api/public/collections/:slug', { public: true, tag: 'portal', summary: 'صفحة القناة: تصميمها وموادها (q للتصفية)' }, (ctx) => {
+        const c = one(db, 'SELECT id, slug, name_ar, name_en, description_ar, description_en, listed, design FROM collections WHERE slug = ?', ctx.params.slug) || fail(404, 'not_found');
+        // القناة المخفية يراها الفريق فقط (للمعاينة من المصمم)
+        if (!c.listed && !app.auth.can(ctx, 'collections', 'view', { collectionId: c.id })) fail(404, 'not_found');
+        const design = app.design.channelDesign(c);
         const q = String(ctx.query.q || '').trim();
         const where = ['i.collection_id = ?'];
         const args = [c.id];
         if (q) { const like = `%${q.replace(/[%_]/g, '')}%`; where.push('(i.title_ar LIKE ? OR i.title_en LIKE ? OR i.catalog_number LIKE ?)'); args.push(like, like, like); }
-        return { collection: c, ...P.items(ctx, { where: where.join(' AND '), args, page: ctx.query.page }) };
+        const { design: _raw, ...collection } = c;
+        return { collection, design: app.design.publicDesign(design, `c${c.id}`), featured: q ? null : featuredCard(ctx, design.featured.uid, c.id),
+            ...P.items(ctx, { where: where.join(' AND '), args, page: ctx.query.page, size: design.grid.page_size, order: SORT_SQL[design.grid.sort] }) };
     });
 
     r.get('/api/public/search', { public: true, tag: 'portal', summary: 'بحث عربي موحّد (يتجاهل التشكيل ويوحّد الهمزات والتاء المربوطة والألف المقصورة)' }, (ctx) => {
@@ -96,7 +116,7 @@ export function registerPortal(r, app) {
     });
 
     r.get('/api/public/items/:uid', { public: true, tag: 'portal', summary: 'صفحة المشاهدة: البيانات وروابط التشغيل الموقّعة' }, (ctx) => {
-        const it = one(db, 'SELECT i.*, c.slug c_slug, c.name_ar c_ar, c.name_en c_en, c.field_schema FROM items i JOIN collections c ON c.id = i.collection_id WHERE i.uid = ?', ctx.params.uid) || fail(404, 'not_found');
+        const it = one(db, 'SELECT i.*, c.slug c_slug, c.name_ar c_ar, c.name_en c_en, c.field_schema, c.design c_design FROM items i JOIN collections c ON c.id = i.collection_id WHERE i.uid = ?', ctx.params.uid) || fail(404, 'not_found');
         if (!P.canView(ctx, it)) fail(ctx.actor ? 403 : 401, ctx.actor ? 'forbidden' : 'unauthenticated');
         const custom = JSON.parse(it.custom || '{}');
         const fields = JSON.parse(it.field_schema || '[]').filter((f) => custom[f.key] != null && custom[f.key] !== '').map((f) => ({ key: f.key, type: f.type, label_ar: f.label_ar, label_en: f.label_en, value: custom[f.key] }));
@@ -104,7 +124,7 @@ export function registerPortal(r, app) {
         return {
             uid: it.uid, title_ar: it.title_ar, title_en: it.title_en, description_ar: it.description_ar, description_en: it.description_en,
             catalog_number: it.catalog_number, access_level: it.access_level, published_at: it.published_at, workflow: it.workflow,
-            collection: { slug: it.c_slug, name_ar: it.c_ar, name_en: it.c_en }, fields,
+            collection: { slug: it.c_slug, name_ar: it.c_ar, name_en: it.c_en, theme: (() => { const d = app.design.channelDesign({ design: it.c_design }); return d.watch_theme ? app.design.themeOf(d) : null; })() }, fields,
             parts: files.filter((a) => a.playable_at).map((a) => ({ uid: a.uid, label: a.label, duration: a.duration, ready: a.state === 'ready', media: app.delivery.urlsFor(a) })),
             processing: files.some((a) => !a.playable_at && a.state !== 'failed'),
             can_edit: app.auth.can(ctx, 'items', 'update', { collectionId: it.collection_id }), item_id: app.auth.can(ctx, 'items', 'view', { collectionId: it.collection_id }) ? it.id : undefined,

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import ar from '../web/src/core/i18n/ar.js';
 import en from '../web/src/core/i18n/en.js';
+import { fillTerms, normalizeTerms } from '../shared/terms.js';
 
 const flat = (o, p = '') => Object.entries(o).flatMap(([k, v]) => (v && typeof v === 'object' ? flat(v, `${p}${k}.`) : [`${p}${k}`]));
 const A = new Set(flat(ar)), E = new Set(flat(en));
@@ -28,7 +29,28 @@ const dyn = {
     'opt.workflow': ['draft', 'in_review', 'approved', 'published'],
     'opt.access_level': ['public', 'members', 'course', 'people', 'link'],
     'item.move_to': ['draft', 'in_review', 'approved', 'published'],
+    settings: ['tab_branding', 'tab_terms', 'tab_labels', 'tab_portal', 'tab_security', 'tab_storage'],
+    terms: ['k_coll', 'k_item', 'f_one', 'f_many', 'f_the_one', 'f_the_many', 'g_m', 'g_f'],
+    design: [
+        ...['presets', 'layout', 'colors', 'background', 'hero', 'cards', 'sections', 'motion'].map((x) => `g_${x}`),
+        ...['classic', 'cinema', 'academic', 'calm', 'vivid', 'minimal'].flatMap((x) => [`preset_${x}`, `preset_${x}_hint`]),
+        ...['banner', 'split', 'center', 'minimal'].flatMap((x) => [`layout_${x}`, `layout_${x}_hint`]),
+        ...['inherit', 'light', 'dark'].map((x) => `mode_${x}`), ...['brand', 'solid', 'gradient', 'pattern', 'image'].map((x) => `bg_${x}`),
+        ...['dots', 'grid', 'diagonal', 'waves'].map((x) => `pattern_${x}`), ...['sm', 'md', 'lg'].map((x) => `height_${x}`), 'align_start', 'align_center',
+        ...['poster', 'overlay', 'list', 'compact'].map((x) => `card_${x}`), ...['lift', 'zoom', 'glow', 'none'].map((x) => `hover_${x}`),
+        ...['about', 'featured', 'custom', 'grid', 'hero', 'channels', 'latest'].map((x) => `sec_${x}`), ...['newest', 'oldest', 'title', 'catalog'].map((x) => `sort_${x}`),
+        ...['none', 'fade', 'rise', 'zoom'].map((x) => `reveal_${x}`), ...['tiles', 'covers', 'chips'].map((x) => `channels_${x}`),
+        'device_desktop', 'device_phone', 'lang_ar', 'lang_en', 'from', 'title_hint', 'title_hint_home',
+    ],
 };
+// رموز المصطلحات: كل رمز في القاموس يُستبدل فعلاً (لا أخطاء إملائية مثل {itme})
+const get = (o, k) => k.split('.').reduce((x, p) => x?.[p], o);
+for (const [l, dict] of [['ar', ar], ['en', en]]) for (const k of A) {
+    const v = get(dict, k);
+    if (typeof v !== 'string') continue;
+    const out = fillTerms(v, normalizeTerms(null), l);
+    if (/\{(?:the_)?(?:coll|item|Coll|Item)/i.test(out)) problems.push(`${l}: bad term token in ${k}: ${v}`);
+}
 for (const [g, ks] of Object.entries(dyn)) for (const k of ks) if (!A.has(`${g}.${k}`)) problems.push(`missing dyn ${g}.${k}`);
 if (problems.length) { console.log(problems.join('\n')); process.exit(1); }
 console.log(`i18n ok: ${A.size} keys, ${files.length} files`);

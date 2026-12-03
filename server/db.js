@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS collections (
     default_access TEXT NOT NULL DEFAULT 'members',
     listed INTEGER NOT NULL DEFAULT 1,
     sort INTEGER NOT NULL DEFAULT 0,
+    design TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -329,6 +330,7 @@ function migrate(db) {
     addCol('assets', 'transcript', 'TEXT');
     addCol('assets', 'transcript_state', 'TEXT');
     addCol('course_members', 'source', "TEXT NOT NULL DEFAULT 'manual'");
+    addCol('collections', 'design', 'TEXT');
     addCol('uploads', 'api_key_id', 'INTEGER');
     // التكاملات: إضافة نوع zoom إلى قيد CHECK (إعادة بناء مع إبقاء مراجع الجداول التابعة باسمها)
     const integ = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'integrations'").get();

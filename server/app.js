@@ -13,6 +13,7 @@ import { makeResources } from './resources.js';
 import { makeExporter } from './exporter.js';
 import { createHub } from './realtime.js';
 import { can, scopeOf, DEFAULT_ROLES } from '../shared/permissions.js';
+import { normalizeTerms } from '../shared/terms.js';
 import { RESOURCES } from '../shared/resources.js';
 import { makePaths } from './media/paths.js';
 import { registerAdmin, BRANDING_DEFAULTS } from './services/admin.js';
@@ -21,6 +22,7 @@ import { makePipeline, registerPipeline } from './services/pipeline.js';
 import { makeDelivery } from './services/delivery.js';
 import { registerUploads } from './services/uploads.js';
 import { makePortal, registerPortal } from './services/portal.js';
+import { makeDesign, registerDesign } from './services/design.js';
 import { makeIntegrations, registerIntegrations } from './services/integrations.js';
 import { makeNotify } from './services/notify.js';
 import { makeZoom, registerZoom } from './services/zoom.js';
@@ -52,7 +54,8 @@ export function createApp(opts = {}) {
         encrypt: (v) => encrypt(k.enc, v), decrypt: (v) => decrypt(k.enc, v),
         getSetting: (key, fb) => getSetting(db, key, fb), setSetting: (key, v) => setSetting(db, key, v),
         exporter: makeExporter(),
-        publicBranding: () => ({ ...BRANDING_DEFAULTS, ...getSetting(db, 'branding', {}) }),
+        publicBranding: () => ({ ...BRANDING_DEFAULTS, ...getSetting(db, 'branding', {}), terms: normalizeTerms(getSetting(db, 'terms', null)), labels: getSetting(db, 'labels', { ar: {}, en: {} }) }),
+        terms: () => normalizeTerms(getSetting(db, 'terms', null)),
     };
     app.paths = makePaths(cfg);
     app.audit = makeAudit(db);
@@ -61,6 +64,7 @@ export function createApp(opts = {}) {
     app.catalog = makeCatalog(app);
     app.delivery = makeDelivery(app);
     app.pipeline = makePipeline(app);
+    app.design = makeDesign(app);
     app.portal = makePortal(app);
     app.integrations = makeIntegrations(app);
     app.notify = makeNotify(app);
@@ -75,6 +79,7 @@ export function createApp(opts = {}) {
     registerPipeline(r, app);
     const pruneUploads = registerUploads(r, app);
     registerPortal(r, app);
+    registerDesign(r, app);
     registerIntegrations(r, app);
     registerZoom(r, app);
     registerResourceRoutes(r, app);

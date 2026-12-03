@@ -1,6 +1,7 @@
 // مرئي — الترجمة والتنسيق: كل نص في ملفات ar.js و en.js، والتواريخ ميلادية/هجرية حسب الإعداد، والأرقام حسب اللغة.
 import ar from './i18n/ar.js';
 import en from './i18n/en.js';
+import { fillTerms, normalizeTerms } from '../../../shared/terms.js';
 
 const DICTS = { ar, en };
 const store = (() => { try { return window.localStorage; } catch { return null; } })();
@@ -8,17 +9,38 @@ let lang = store?.getItem('mr_lang') || document.documentElement.lang || 'ar';
 if (!DICTS[lang]) lang = 'ar';
 let calendar = 'both';
 const listeners = new Set();
+// تخصيصات المشرف: المصطلحات (قناة/فيديو…) ونصوص الواجهة المعدّلة لكل لغة
+let terms = normalizeTerms(null);
+let labels = { ar: {}, en: {} };
 
 const lookup = (dict, key) => key.split('.').reduce((o, k) => (o == null ? undefined : o[k]), dict);
 
 export function t(key, params) {
-    let s = lookup(DICTS[lang], key);
-    if (s == null) s = lookup(DICTS[lang === 'ar' ? 'en' : 'ar'], key);
+    let s = labels[lang]?.[key];
+    let l = lang;
+    if (s == null || s === '') s = lookup(DICTS[lang], key);
+    if (s == null) { l = lang === 'ar' ? 'en' : 'ar'; s = lookup(DICTS[l], key); }
     if (s == null) return key;
+    if (typeof s === 'string') s = fillTerms(s, terms, l);
     if (params) s = String(s).replace(/\{(\w+)\}/g, (m, k) => (params[k] != null ? params[k] : m));
     return s;
 }
 export const has = (key) => lookup(DICTS[lang], key) != null;
+/** النص الأصلي من القاموس قبل أي تخصيص (لمحرر النصوص). */
+export const rawText = (key, l = lang) => lookup(DICTS[l], key);
+export const dicts = () => DICTS;
+export const getTerms = () => terms;
+/** يُطبّق تخصيصات المشرف؛ يعيد true إن تغيّر شيء (ليُعاد رسم الواجهة). */
+export function setCustom({ terms: tr, labels: lb } = {}) {
+    const nt = normalizeTerms(tr);
+    const nl = { ar: { ...(lb?.ar || {}) }, en: { ...(lb?.en || {}) } };
+    const changed = JSON.stringify(nt) !== JSON.stringify(terms) || JSON.stringify(nl) !== JSON.stringify(labels);
+    terms = nt;
+    labels = nl;
+    return changed;
+}
+/** يعيد رسم كل ما يستمع لتغيّر اللغة (بعد تعديل المصطلحات أو النصوص). */
+export const refresh = () => { for (const fn of listeners) fn(lang, 'custom'); };
 export const getLang = () => lang;
 export const isRtl = () => lang === 'ar';
 export const dir = () => (lang === 'ar' ? 'rtl' : 'ltr');

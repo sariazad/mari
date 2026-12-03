@@ -1,0 +1,22 @@
+/* مرئي — الإعدادات: المصطلحات ونصوص الواجهة */
+.term-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.term-preset { text-align: start; border: 1.5px solid var(--border); background: var(--surface); border-radius: 12px; padding: 12px; display: grid; gap: 4px; cursor: pointer; font: inherit; color: inherit; transition: border-color .2s, transform .2s; }
+.term-preset:hover:not(:disabled) { border-color: var(--primary); transform: translateY(-2px); }
+.term-preset.on { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent); }
+.term-preset b { font-size: 15px; } .term-preset small { color: var(--muted); font-size: 12px; }
+.term-preset-ico { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--primary-50, color-mix(in srgb, var(--primary) 12%, transparent)); color: var(--primary); margin-bottom: 4px; }
+.term-preset-ico svg { width: 17px; height: 17px; }
+.term-grid { display: grid; grid-template-columns: 130px repeat(4, minmax(0, 1fr)) 110px; gap: 8px; align-items: center; overflow-x: auto; }
+.term-h { font-size: 12px; color: var(--muted); font-weight: 600; }
+.term-k { display: grid; line-height: 1.3; }
+.term-preview { display: grid; gap: 8px; }
+.term-ex { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 9px 12px; border-radius: 10px; background: var(--surface-2); font-size: 13.5px; }
+@media (max-width: 900px) { .term-grid { grid-template-columns: 1fr 1fr; } .term-grid .term-h { display: none; } .term-ex { grid-template-columns: 1fr; } }
+.lbl-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.lbl-tools .search { position: relative; } .lbl-tools .search svg { position: absolute; inset-inline-start: 11px; top: 10px; width: 18px; height: 18px; color: var(--faint); } .lbl-tools .search .input { padding-inline-start: 36px; width: 100%; }
+.lbl-list { display: grid; gap: 6px; }
+.lbl-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.lbl-row.on { border-color: color-mix(in srgb, var(--primary) 55%, var(--border)); background: color-mix(in srgb, var(--primary) 5%, var(--surface)); }
+.lbl-meta { min-width: 0; display: grid; gap: 2px; } .lbl-meta code { font-size: 11.5px; color: var(--faint); direction: ltr; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lbl-meta .small { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+@media (max-width: 800px) { .lbl-row { grid-template-columns: 1fr auto; } .lbl-row .lbl-meta { grid-column: 1 / -1; } }

@@ -2,6 +2,7 @@
 // الوصول يقرره الخادم: عام للجميع، «منسوبو الجامعة» بعد الدخول، المقرر والأشخاص المحددون، وروابط المشاركة.
 import '../core/style.css';
 import './portal.css';
+import './page.css';
 import { h, icon, clear } from '../core/dom.js';
 import { t, setLang, getLang, onLang, pick, fmtNum, fmtDate } from '../core/i18n.js';
 import { api } from '../core/api.js';
@@ -9,13 +10,25 @@ import { loadBranding, getBranding, setTheme, getTheme } from '../core/theme.js'
 import { loading, toast, copy, badge } from '../core/ui.js';
 import { fmtDur } from '../core/media.js';
 import { createPlayer } from '../core/player.js';
+import { renderChannel, renderHome, applyPageTheme } from './page.js';
 
-const state = { session: { name: null }, cleanup: null };
+// design_preview: الصفحة داخل مصمم لوحة التحكم — تستقبل التصميم غير المحفوظ وتعيد الرسم فوراً دون تنقل.
+const PREVIEW = new URLSearchParams(location.search).has('design_preview');
+const state = { session: { name: null }, cleanup: null, override: null, redraw: null, anim: null };
 
 async function boot() {
     await loadBranding();
     state.session = await api('/api/public/session').catch(() => ({ name: null }));
     window.addEventListener('popstate', route);
+    if (PREVIEW) {
+        addEventListener('message', (e) => {
+            if (e.origin !== location.origin || e.source !== window.parent) return;
+            if (e.data?.type === 'mr-design') { state.override = e.data.design; state.redraw?.(); }
+            if (e.data?.type === 'mr-replay') { window.scrollTo(0, 0); state.anim?.replay(); }
+        });
+        document.addEventListener('click', (e) => { if (e.target.closest('a[href], form button[type=submit]')) e.preventDefault(); }, true);
+        document.addEventListener('submit', (e) => e.preventDefault(), true);
+    }
     document.addEventListener('click', (e) => {
         const a = e.target.closest('a[href]');
         if (!a || e.ctrlKey || e.metaKey || e.shiftKey || a.target === '_blank') return;
@@ -26,6 +39,7 @@ async function boot() {
     });
     onLang(() => render());
     render();
+    if (PREVIEW) window.parent?.postMessage({ type: 'mr-preview-ready' }, location.origin);
 }
 export function go(path) { history.pushState({}, '', path); route(); }
 
@@ -43,7 +57,8 @@ function render() {
             s.name ? (s.staff ? h('a.btn.sm', { href: '/app' }, icon('grid'), h('span.uname', t('portal.dashboard'))) : h('button.btn.sm', { type: 'button', on: { click: logout }, title: t('top.logout') }, icon('user'), h('span.uname', s.name)))
                 : h('a.btn.sm', { href: `/login?next=${encodeURIComponent(location.pathname + location.search)}` }, icon('log-in'), t('portal.sign_in')))));
     const main = h('main.p-main', { id: 'main', tabindex: '-1' });
-    clear(document.getElementById('root'), h('a.skip', { href: '#main' }, t('common.skip')), top, main, h('footer.p-foot', `${pick(b, 'name')} · ${t('portal.footer')}`, ' · ', h('a', { href: '/docs' }, 'API')));
+    clear(document.getElementById('root'), h('a.skip', { href: '#main' }, t('common.skip')), top, main, h('footer.p-foot', `${pick(b, 'name')} · ${t('portal.footer')}`, ' · ', h('a', { href: '/docs' }, 'API')),
+        PREVIEW ? h('div.pg-preview-bar', icon('eye'), t('design.live_preview')) : null);
     route();
 }
 async function logout() { await api('auth/logout', { method: 'POST', body: {} }).catch(() => {}); location.reload(); }
@@ -53,6 +68,8 @@ async function route() {
     if (!main) return;
     state.cleanup?.();
     state.cleanup = null;
+    state.redraw = null;
+    state.anim = null;
     const p = location.pathname.replace(/\/+$/, '') || '/';
     const q = Object.fromEntries(new URLSearchParams(location.search));
     clear(main, loading());
@@ -94,30 +111,33 @@ function pagedGrid(first, fetchPage) {
     return h('div', first.rows.length ? grid : notice('film', t('portal.empty')), h('div', { style: { textAlign: 'center', marginTop: '22px' } }, more));
 }
 
+/** يرسم صفحة مصممة ويحفظ طريقة إعادة رسمها (للمعاينة الحية)، مع تنظيف المظهر والحركة عند المغادرة. */
+function designed(draw, themeOf) {
+    let undoTheme = () => {};
+    const paint = () => {
+        state.anim?.stop();
+        undoTheme();
+        const r = draw(state.override);
+        undoTheme = applyPageTheme(themeOf(state.override));
+        state.anim = r;
+    };
+    paint();
+    state.redraw = paint;
+    state.cleanup = () => { state.anim?.stop(); undoTheme(); };
+}
+
 async function home(main, q) {
     const d = await api('/api/public/home');
     setTitle('');
-    const input = h('input', { type: 'search', placeholder: t('portal.search'), 'aria-label': t('portal.search') });
-    clear(main,
-        q.share === 'expired' ? h('div.hint-box.warn', { style: { marginBottom: '16px' } }, icon('alert'), t('portal.share_expired')) : null,
-        h('section.p-hero', h('h1', pick(getBranding(), 'tagline') || t('portal.hero')), h('p', t('portal.hero_sub')),
-            h('form', { role: 'search', on: { submit: (e) => { e.preventDefault(); if (input.value.trim()) go(`/search?q=${encodeURIComponent(input.value.trim())}`); } } }, input, h('button', { type: 'submit' }, icon('search'), t('common.search')))),
-        d.collections.length ? [h('div.p-sec', h('h2', t('portal.collections'))),
-            h('div.p-colls', d.collections.map((c) => h('a.p-coll', { href: `/c/${c.slug}` }, h('div.kpi-ico', icon('layers')), h('div', h('b', pick(c, 'name')), h('div.small.muted', t('portal.items_n', { n: fmtNum(c.items) }))))))] : null,
-        h('div.p-sec', h('h2', t('portal.latest'))),
-        d.latest.length ? h('div.p-grid', d.latest.map(card)) : notice('film', t('portal.empty')));
+    const notice = q.share === 'expired' ? h('div.hint-box.warn', icon('alert'), t('portal.share_expired')) : null;
+    designed((o) => renderHome(main, d, o || d.design, { go, branding: getBranding(), notice }), (o) => (o || d.design).theme);
 }
 
 async function collection(main, slug, q) {
-    const first = await api(`/api/public/collections/${slug}`, { query: { q: q.q } });
-    const c = first.collection;
-    setTitle(pick(c, 'name'));
-    const filter = h('input.input', { type: 'search', value: q.q || '', placeholder: t('portal.filter'), style: { maxWidth: '320px' }, on: { change: (e) => go(`/c/${slug}${e.target.value.trim() ? `?q=${encodeURIComponent(e.target.value.trim())}` : ''}`) } });
-    clear(main,
-        h('div.crumbs', h('a', { href: '/' }, t('portal.home')), h('span', '/'), h('span', pick(c, 'name'))),
-        h('div.p-sec', { style: { marginTop: '6px' } }, h('div', h('h1', pick(c, 'name')), pick(c, 'description') ? h('p.muted', { style: { margin: '6px 0 0', maxWidth: '760px' } }, pick(c, 'description')) : null), h('span.muted.small', t('portal.items_n', { n: fmtNum(first.total) }))),
-        h('div', { style: { margin: '6px 0 18px' } }, filter),
-        pagedGrid(first, (page) => api(`/api/public/collections/${slug}`, { query: { q: q.q, page } })));
+    const fetchPage = (page) => api(`/api/public/collections/${slug}`, { query: { q: q.q, page } });
+    const first = await fetchPage(1);
+    setTitle(pick(first.collection, 'name'));
+    designed((o) => renderChannel(main, first, o || first.design, { go, slug, q: q.q || '', fetchPage }), (o) => (o || first.design).theme);
 }
 
 async function results(main, q) {
@@ -131,6 +151,7 @@ async function results(main, q) {
 async function watch(main, uid) {
     const d = await api(`/api/public/items/${uid}`);
     setTitle(pick(d, 'title'));
+    const undoTheme = applyPageTheme(d.collection.theme);
     const stage = h('div.p-player');
     let player = null;
     let current = 0;
@@ -166,8 +187,8 @@ async function watch(main, uid) {
             h('aside', { style: { display: 'grid', gap: '16px' } },
                 d.parts.length > 1 ? h('div', h('h3', { style: { marginBottom: '10px' } }, t('portal.parts')), partsBox) : null,
                 h('div.card', h('div.card-h', h('h2', t('portal.about'))), h('div.card-b', h('dl.kv', fields.flatMap(([k, v]) => [h('dt', k), h('dd', v)])))))));
+    state.cleanup = () => { player?.destroy(); undoTheme(); };
     if (d.parts.length) await play(current);
-    state.cleanup = () => player?.destroy();
 }
 
 boot();
