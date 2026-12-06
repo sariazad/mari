@@ -176,7 +176,9 @@ if (Get-Command nfsadmin -ErrorAction SilentlyContinue) { nfsadmin client stop |
         adminText ? `\nAdmin account:\n${adminText}` : '',
         '\nCommands: "' + path.join(APP, 'mari.cmd') + '" reset-password <email> | backup <dir> | restart | status | logs',
     ];
-    fs.writeFileSync(path.join(dataDir, 'install-summary.txt'), lines.join('\r\n'));
+    // المثبّت يقرأ الملخص بترميز Windows (ANSI)، فنُبقيه ASCII حتى لا تظهر رموز مثل «â€”»
+    const ascii = lines.join('\r\n').replace(/[\u2013\u2014]/g, '-').replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[^\x00-\x7f]/g, '');
+    fs.writeFileSync(path.join(dataDir, 'install-summary.txt'), ascii);
     console.log(lines.join('\n'));
 }
 
