@@ -92,9 +92,10 @@ export function makeStorage(app) {
         return new Promise((resolve) => {
             const t0 = Date.now();
             const sock = net.connect({ host, port });
-            const done = (ok, code) => { sock.destroy(); resolve({ ok, code, ms: Date.now() - t0 }); };
+            let local = null;
+            const done = (ok, code) => { sock.destroy(); resolve({ ok, code, ms: Date.now() - t0, local }); };
             sock.setTimeout(ms, () => done(false, 'ETIMEDOUT'));
-            sock.once('connect', () => done(true));
+            sock.once('connect', () => { local = sock.localAddress?.replace(/^::ffff:/, '') || null; done(true); });
             sock.once('error', (e) => done(false, e.code));
         });
     }
@@ -114,7 +115,7 @@ export function makeStorage(app) {
         const steps = [];
         const step = (key, ok, extra = {}) => { steps.push({ key, ok, ...extra }); return ok; };
         const r = await reach(s.server);
-        if (!step('reach', r.ok, { ms: r.ms, code: r.ok ? null : r.code === 'ECONNREFUSED' ? 'no_nfs_service' : 'unreachable' })) return { ok: false, steps };
+        if (!step('reach', r.ok, { ms: r.ms, local: r.local, code: r.ok ? null : r.code === 'ECONNREFUSED' ? 'no_nfs_service' : 'unreachable' })) return { ok: false, steps };
         // إن كان هذا الإعداد مركّباً الآن كتخزين أساسي نختبره في مكانه
         const cur = settings();
         const inUse = cur.policy === 'nfs' && cur.server === s.server && cur.folder === s.folder && state.mounted;
@@ -136,7 +137,7 @@ export function makeStorage(app) {
                 step('write', back.equals(payload), { ms: Date.now() - t0, code: back.equals(payload) ? null : 'mismatch' });
             } catch (e) {
                 if (wrote) try { fs.unlinkSync(f); } catch { /* */ }
-                step('write', false, { code: e.code === 'EACCES' || e.code === 'EPERM' || e.code === 'EROFS' ? 'not_writable' : 'io_error', detail: e.message, uid: process.getuid?.() });
+                step('write', false, { code: e.code === 'EROFS' ? 'read_only' : e.code === 'EACCES' || e.code === 'EPERM' ? 'not_writable' : 'io_error', detail: e.message, uid: process.getuid?.() });
             }
             const sp = await space(dir);
             step('space', !!sp && sp.free >= s.warn_gb * GB, { free: sp?.free ?? null, total: sp?.total ?? null, warn: !!sp && sp.free < s.warn_gb * GB });

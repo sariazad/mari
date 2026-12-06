@@ -66,7 +66,7 @@ export function storageTab({ root, canEdit, ws, info }) {
             return h('li', { class: `s-${state}` },
                 h('span.st-dot', state === 'ok' ? icon('check') : state === 'bad' ? icon('x') : state === 'warn' ? icon('alert') : state === 'run' ? h('span.spinner.xs') : String(i + 1)),
                 h('div', h('b', t(`storage.step_${k}`)), s ? h('div.small', stepText(k, s)) : state === 'skip' ? h('div.small.muted', t('storage.skipped')) : null,
-                    s && !s.ok && s.code ? h('div.st-fix', icon('info'), h('span', t(`storage.fix_${s.code}`, { uid: st.uid ?? 1000, server: form.server, folder: form.folder }))) : null,
+                    s && !s.ok && s.code ? h('div.st-fix', icon('info'), h('span', t(`storage.fix_${s.code}`, { uid: st.uid ?? 1000, server: form.server, folder: form.folder, ip: byKey.reach?.local || t('storage.this_server') }))) : null,
                     s && !s.ok && s.detail ? h('details.st-detail', h('summary', t('storage.details')), h('pre.mono', s.detail)) : null));
         })), !running && testResult ? h('div', { class: `hint-box ${testResult.ok ? 'ok' : 'bad'}` }, icon(testResult.ok ? 'check' : 'alert'), t(testResult.ok ? 'storage.test_ok' : 'storage.test_bad')) : null);
     }
