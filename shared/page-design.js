@@ -16,7 +16,7 @@ export const HOVERS = ['lift', 'zoom', 'glow', 'none'];
 export const SORTS = ['newest', 'oldest', 'title', 'catalog'];
 export const REVEALS = ['none', 'fade', 'rise', 'zoom'];
 export const CHANNEL_STYLES = ['tiles', 'covers', 'chips'];
-export const SECTIONS = { channel: ['about', 'featured', 'custom', 'grid'], home: ['hero', 'channels', 'featured', 'latest', 'custom'] };
+export const SECTIONS = { channel: ['about', 'featured', 'custom', 'grid'], home: ['hero', 'assigned', 'channels', 'featured', 'latest', 'custom'] };
 export const SCOPES = Object.keys(SECTIONS);
 export const MAX_IMAGE_CHARS = 1_500_000;
 
@@ -91,7 +91,8 @@ export function normalizeDesign(input, scope = 'channel') {
     for (const s of Array.isArray(i.sections) ? i.sections : []) {
         if (isObj(s) && allowed.includes(s.key) && !seen.has(s.key)) { seen.add(s.key); out.sections.push({ key: s.key, on: bool(s.on, true) }); }
     }
-    for (const s of d.sections) if (!seen.has(s.key)) out.sections.push({ ...s });
+    // قسم جديد لم يكن في تصميم محفوظ قديم: يُضاف في موضعه الافتراضي لا في الآخر
+    d.sections.forEach((s, idx) => { if (!seen.has(s.key)) out.sections.splice(Math.min(idx, out.sections.length), 0, { ...s }); });
     return out;
 }
 

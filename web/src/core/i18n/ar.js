@@ -66,7 +66,7 @@ export default {
         tabs: { details: 'البيانات', files: 'الملفات', access: 'الوصول والمشاركة', history: 'السجل' },
         view_portal: 'عرض في البوابة', ai_suggest: 'اقتراح وصف بالذكاء الاصطناعي', ai_working: 'جارٍ توليد الاقتراح…', ai_review: 'اقتراح — راجعه وعدّله ثم احفظ', ai_apply: 'استخدام الاقتراح', keywords: 'كلمات مفتاحية', from_directory: 'من دليل الجامعة', directory_added: 'أُضيف من الدليل', custom: 'حقول {the_coll}', no_custom: 'لا توجد حقول مخصصة {coll?لهذا|لهذه} {the_coll}', move_to: { draft: 'إعادة إلى مسودة', in_review: 'إرسال للمراجعة', approved: 'اعتماد', published: 'نشر' },
         confirm_published: '{item?سيظهر|ستظهر} {the_item} في البوابة حسب مستوى الوصول. هل تتابع؟', confirm_draft: '{item?سيُخفى|ستُخفى} {the_item} من البوابة {item?ويعود|وتعود} مسودة. هل تتابع؟', delete_confirm: '{item?سيُحذف|ستُحذف} {the_item} نهائياً. هل تتابع؟',
-        people: 'الأشخاص المسموح لهم', people_hint: 'يُستخدم عند اختيار مستوى «أشخاص محددون».', add_person: 'ابحث بالاسم أو البريد…', shares: 'روابط المشاركة', shares_hint: 'رابط بتاريخ انتهاء يفتح {the_item} لمن يحمله حتى لو لم يسجّل الدخول.',
+        people: 'الأشخاص المسموح لهم', people_hint: 'عند اختيار مستوى «أشخاص محددون» يرى هؤلاء {the_item} بعد نشره في قسم «مُسند لك» بالصفحة الرئيسية.', add_person: 'ابحث بالاسم أو البريد…', shares: 'روابط المشاركة', shares_hint: 'رابط بتاريخ انتهاء يفتح {the_item} لمن يحمله حتى لو لم يسجّل الدخول.',
         new_share: 'إنشاء رابط', share_label: 'وصف الرابط (اختياري)', share_created: 'انسخ الرابط الآن؛ لن يظهر مرة أخرى.', revoke: 'إلغاء', revoked: 'ملغى', expired: 'منتهٍ', uses: 'مرات الفتح',
         no_shares: 'لا توجد روابط', no_history: 'لا يوجد سجل', access_now: 'مستوى الوصول الحالي: {x}', change_access: 'يُغيَّر مستوى الوصول من تبويب «البيانات».', course_hint: 'يشاهده المسجلون في المقرر {c}.',
     },
@@ -80,7 +80,7 @@ export default {
     coll: {
         subtitle: 'لكل {coll} حقول خاصة ومستوى وصول افتراضي وتصميم صفحة مستقل', new: '{coll} {coll?جديد|جديدة}', empty: 'لا توجد {colls}', items_n: '{n} {item}', fields_n: '{n} حقل', schema: 'الحقول المخصصة',
         schema_hint: 'حقول إضافية تظهر في نموذج كل {item} في {coll?هذا|هذه} {the_coll} وتدخل في البحث. المفتاح بحروف إنجليزية صغيرة (مثل tape_format).', add_field: 'إضافة حقل', options_hint: 'افصل الخيارات بفاصلة',
-        move_up: 'تحريك لأعلى', move_down: 'تحريك لأسفل', delete_confirm: '{coll?سيُحذف|ستُحذف} {the_coll}. هل تتابع؟', design: 'تصميم الصفحة', open_page: 'فتح الصفحة في البوابة',
+        move_up: 'تحريك لأعلى', move_down: 'تحريك لأسفل', delete_confirm: '{coll?سيُحذف|ستُحذف} {the_coll}. هل تتابع؟', design: 'تصميم الصفحة', open_page: 'فتح الصفحة في البوابة', people: 'الإسناد لأشخاص', people_hint: 'من تضيفهم هنا يرون {the_coll} في الصفحة الرئيسية حتى لو كانت مخفية، ويرون كل {item} يُنشر فيها في قسم «مُسند لك» مهما كان مستوى وصوله.',
     },
     pipe: {
         subtitle: 'كل ملف يمر بالمراحل: فحص ← تحويل ← تجهيز البث ← صور مصغرة ← جاهز', tab_active: 'قيد المعالجة', tab_failed: 'فاشلة', tab_ready: 'جاهزة', tab_all: 'الكل',
@@ -195,7 +195,7 @@ export default {
         share_expired: 'رابط المشاركة منتهٍ أو ملغى.', parts: 'الأجزاء', about: 'عن {the_item}', catalog: 'رقم الفهرسة', published: 'تاريخ النشر', collection: '{the_coll}', edit: 'تحرير في لوحة التحكم',
         preview_mode: 'معاينة: {item?هذا|هذه} {the_item} {item?غير منشور|غير منشورة} ({x}) ولا يراها إلا الفريق.', load_more: 'عرض المزيد', footer: 'جامعة الملك سعود', quality: 'الجودة', auto: 'تلقائي', no_video: 'لا يوجد ملف قابل للتشغيل بعد.',
         player_error: 'تعذّر تشغيل الفيديو', captions: 'ترجمة نصية', copy_link: 'نسخ الرابط',
-        all_items: 'كل {the_items}', about_channel: 'عن {the_coll}', featured: 'مميّز', watch: 'شاهد الآن', channels_n: '{n} {coll}',
+        all_items: 'كل {the_items}', assigned: 'مُسند لك', assigned_badge: 'مُسندة لك', about_channel: 'عن {the_coll}', featured: 'مميّز', watch: 'شاهد الآن', channels_n: '{n} {coll}',
     },
     terms: {
         title: 'ماذا نسمّي المحتوى؟', subtitle: 'اختر المصطلحين الأساسيين للمنصة: الحاوية (قناة، مجموعة، مكتبة…) والعنصر داخلها (فيديو، سجل، مادة…). يتغيّر كل نص في لوحة التحكم والبوابة والرسائل فوراً.',
@@ -230,7 +230,7 @@ export default {
         hover: 'عند المرور', hover_lift: 'ارتفاع', hover_zoom: 'تكبير', hover_glow: 'توهج', hover_none: 'بلا', title_lines: 'أسطر العنوان',
         show_duration: 'المدة', show_date: 'تاريخ النشر', show_catalog: 'رقم الفهرسة', show_channel: 'اسم {the_coll}',
         sections_hint: 'اسحب لإعادة الترتيب، والمفتاح لإظهار القسم أو إخفائه.', move_up: 'تحريك لأعلى', move_down: 'تحريك لأسفل',
-        sec_about: 'عن {the_coll}', sec_featured: '{item} {item?مميّز|مميّزة}', sec_custom: 'قسم مخصص', sec_grid: 'كل {the_items}', sec_hero: 'الغلاف والبحث', sec_channels: '{the_colls}', sec_latest: 'أحدث {the_items}',
+        sec_about: 'عن {the_coll}', sec_featured: '{item} {item?مميّز|مميّزة}', sec_custom: 'قسم مخصص', sec_grid: 'كل {the_items}', sec_hero: 'الغلاف والبحث', sec_channels: '{the_colls}', sec_latest: 'أحدث {the_items}', sec_assigned: 'مُسند لك (للمستخدم المسجّل)',
         featured_item: 'اختر {the_item}', featured_none: '— بلا —', featured_empty: 'لا توجد {items} بعد.', section_title: 'عنوان القسم',
         channels_style: 'شكل العرض', channels_tiles: 'مربعات', channels_covers: 'أغلفة', channels_chips: 'أزرار',
         sort: 'الترتيب', sort_newest: 'الأحدث', sort_oldest: 'الأقدم', sort_title: 'العنوان', sort_catalog: 'رقم الفهرسة', page_size: 'العدد في الصفحة',

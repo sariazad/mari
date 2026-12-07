@@ -43,10 +43,10 @@ describe('مخطط التصميم', () => {
         expect(d.theme.radius).toBe(28);
         expect(d.theme.font).toBe('inherit');
         expect(d.background.image).toBeNull();
-        expect(d.sections.map((s) => s.key)).toEqual(['grid', 'about', 'featured', 'custom']);
+        expect(d.sections.map((s) => s.key)).toEqual(['about', 'featured', 'custom', 'grid']);
         expect(d.custom.url).toBe('');
         expect(d.hero.title_ar).toBe('script');
-        expect(parseDesign('{broken', 'home').sections.map((s) => s.key)).toEqual(['hero', 'channels', 'featured', 'latest', 'custom']);
+        expect(parseDesign('{broken', 'home').sections.map((s) => s.key)).toEqual(['hero', 'assigned', 'channels', 'featured', 'latest', 'custom']);
     });
     it('القالب يغيّر المظهر ويحفظ المحتوى', () => {
         const d = applyPreset({ ...defaultDesign(), hero: { title_ar: 'عنوان', cover: PNG } }, 'cinema');

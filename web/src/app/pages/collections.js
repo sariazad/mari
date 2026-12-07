@@ -5,6 +5,7 @@ import { api, post, put, del } from '../../core/api.js';
 import { badge, dialog, toast, errText, confirm, mount, empty } from '../../core/ui.js';
 import { resourceForm, invalidateRef } from '../components/form.js';
 import { pageHead } from '../main.js';
+import { peoplePicker } from '../components/people-picker.js';
 import { FIELD_TYPES } from '../../../../shared/fields.js';
 
 export default async function collections({ root, can }) {
@@ -21,6 +22,7 @@ export default async function collections({ root, can }) {
             h('div.actions', { style: { marginTop: 'auto' } },
                 h('a.btn.sm', { href: `/app/items?f_collection_id=${c.id}` }, icon('film'), t('nav.items')),
                 h('a.btn.sm', { href: `/app/collections/${c.id}/design` }, icon('palette'), t('coll.design')),
+                h('button.btn.sm', { type: 'button', on: { click: () => peopleDialog(c) } }, icon('user'), t('coll.people')),
                 h('a.btn.sm.icon.ghost', { href: `/c/${c.slug}`, target: '_blank', rel: 'noopener', 'aria-label': t('coll.open_page'), title: t('coll.open_page') }, icon('link')),
                 can('collections', 'update') ? h('button.btn.sm', { type: 'button', on: { click: () => edit(c) } }, icon('edit'), t('common.edit')) : null,
                 can('collections', 'delete') && !c.items_count ? h('button.btn.sm.icon.ghost', { type: 'button', 'aria-label': t('common.delete'), on: { click: async () => { if (await confirm(t('coll.delete_confirm'), { danger: true })) { try { await del(`collections/${c.id}`); invalidateRef('collections'); load(); } catch (e) { toast(errText(e), 'bad'); } } } } }, icon('trash')) : null)));
@@ -68,4 +70,15 @@ export default async function collections({ root, can }) {
             } }] });
         if (saved) load();
     }
+}
+
+/** إسناد القناة لأشخاص: يرونها في الرئيسية (حتى لو مخفية) وكل فيديو يُنشر فيها، في قسم «مُسند لك». */
+function peopleDialog(c) {
+    dialog({
+        title: `${t('coll.people')} — ${pick(c, 'name')}`,
+        body: h('div', { style: { display: 'grid', gap: '12px' } },
+            h('div.hint-box', icon('user'), h('div', t('coll.people_hint'))),
+            peoplePicker({ endpoint: `collections/${c.id}/people`, canEdit: true })),
+        footer: [{ label: t('common.close'), value: null }],
+    });
 }

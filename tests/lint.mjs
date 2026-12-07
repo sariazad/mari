@@ -43,7 +43,7 @@ const dyn = {
         ...['inherit', 'light', 'dark'].map((x) => `mode_${x}`), ...['brand', 'solid', 'gradient', 'pattern', 'image'].map((x) => `bg_${x}`),
         ...['dots', 'grid', 'diagonal', 'waves'].map((x) => `pattern_${x}`), ...['sm', 'md', 'lg'].map((x) => `height_${x}`), 'align_start', 'align_center',
         ...['poster', 'overlay', 'list', 'compact'].map((x) => `card_${x}`), ...['lift', 'zoom', 'glow', 'none'].map((x) => `hover_${x}`),
-        ...['about', 'featured', 'custom', 'grid', 'hero', 'channels', 'latest'].map((x) => `sec_${x}`), ...['newest', 'oldest', 'title', 'catalog'].map((x) => `sort_${x}`),
+        ...['about', 'featured', 'custom', 'grid', 'hero', 'channels', 'latest', 'assigned'].map((x) => `sec_${x}`), ...['newest', 'oldest', 'title', 'catalog'].map((x) => `sort_${x}`),
         ...['none', 'fade', 'rise', 'zoom'].map((x) => `reveal_${x}`), ...['tiles', 'covers', 'chips'].map((x) => `channels_${x}`),
         'device_desktop', 'device_phone', 'lang_ar', 'lang_en', 'from', 'title_hint', 'title_hint_home',
     ],

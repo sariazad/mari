@@ -117,6 +117,28 @@ export function registerCatalog(r, app) {
         return { ok: true };
     });
 
+    // إسناد قناة كاملة لأشخاص: يرونها في البوابة (حتى لو مخفية) مع كل ما يُنشر فيها
+    const collFor = (ctx, id, action) => {
+        const c = one(db, 'SELECT id FROM collections WHERE id = ?', Number(id)) || fail(404, 'not_found');
+        app.auth.need(ctx, 'collections', action, { collectionId: c.id });
+        return c;
+    };
+    r.get('/api/v1/collections/:id/people', { tag: 'collections', summary: 'الأشخاص المسندة لهم القناة' }, (ctx) => {
+        const c = collFor(ctx, ctx.params.id, 'view');
+        return { rows: all(db, 'SELECT u.id, u.name, u.email FROM collection_people p JOIN users u ON u.id = p.user_id WHERE p.collection_id = ? ORDER BY u.name', c.id) };
+    });
+    r.put('/api/v1/collections/:id/people', { tag: 'collections', summary: 'إسناد القناة لأشخاص (يستبدل القائمة)' }, async (ctx) => {
+        const c = collFor(ctx, ctx.params.id, 'update');
+        const ids = [...new Set([].concat((await readJson(ctx.req)).user_ids || []).map(Number).filter(Number.isInteger))].slice(0, 2000);
+        const before = all(db, 'SELECT user_id FROM collection_people WHERE collection_id = ?', c.id).map((x) => x.user_id);
+        tx(db, () => {
+            run(db, 'DELETE FROM collection_people WHERE collection_id = ?', c.id);
+            for (const u of ids) if (one(db, 'SELECT id FROM users WHERE id = ?', u)) run(db, 'INSERT INTO collection_people (collection_id, user_id) VALUES (?,?)', c.id, u);
+        });
+        app.audit.record(app.auth.actorOf(ctx), 'collections.people', 'collections', c.id, { user_ids: before }, { user_ids: ids });
+        return { ok: true };
+    });
+
     r.get('/api/v1/items/:id/shares', { tag: 'items', summary: 'روابط المشاركة' }, (ctx) => {
         const it = C.itemFor(ctx, ctx.params.id);
         return { rows: all(db, 'SELECT id, label, expires_at, revoked, uses, created_at FROM share_links WHERE item_id = ? ORDER BY id DESC', it.id) };

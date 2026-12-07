@@ -8,6 +8,7 @@ import { fmtDur, fmtBytes, fmtRes } from '../../core/media.js';
 import { createPlayer } from '../../core/player.js';
 import { resourceForm, refOptions } from '../components/form.js';
 import { customForm } from '../components/custom.js';
+import { peoplePicker } from '../components/people-picker.js';
 import { pageHead } from '../main.js';
 import { WORKFLOW_NEXT, NEEDS_APPROVE, ASSET_STATES } from '../../../../shared/resources.js';
 
@@ -223,27 +224,7 @@ export default async function item({ root, params, can, ws, navigate, setTitle }
             h('div.grid.g2',
                 h('div.card', h('div.card-h', h('h2', t('item.people'))), h('div.card-b', h('p.small.muted', { style: { marginTop: 0 } }, t('item.people_hint')), people)),
                 h('div.card', h('div.card-h', h('h2', t('item.shares')), canShare ? h('button.btn.sm.primary', { type: 'button', on: { click: newShare } }, icon('plus'), t('item.new_share')) : null), h('div.card-b', h('p.small.muted', { style: { marginTop: 0 } }, t('item.shares_hint')), shares))));
-        let selected = [];
-        const drawPeople = () => {
-            const search = h('input.input', { type: 'search', placeholder: t('item.add_person'), disabled: !canEdit });
-            const results = h('div.list');
-            search.addEventListener('input', debounce(async () => {
-                const q = search.value.trim();
-                if (q.length < 2) return results.replaceChildren();
-                const [r, dir] = await Promise.all([api('people-options', { query: { q } }), methods.ldap ? api('directory/search', { query: { q } }).catch(() => ({ rows: [] })) : { rows: [] }]);
-                const row = (u, onPick, extra) => h('button.list-item', { type: 'button', style: { width: '100%', textAlign: 'start', background: 'none', border: 0, cursor: 'pointer' }, on: { click: onPick } }, icon('plus'), h('span', u.name), h('span.small.muted.mono', u.email), extra);
-                const local = r.rows.filter((u) => !selected.some((s) => s.id === u.id));
-                const fromDir = dir.rows.filter((d) => !local.some((u) => u.email === d.email) && !selected.some((s) => s.email === d.email));
-                results.replaceChildren(...local.map((u) => row(u, () => { selected.push(u); savePeople(); })),
-                    ...(fromDir.length ? [h('div.small.faint', { style: { padding: '6px 4px' } }, t('item.from_directory')), ...fromDir.map((d) => row(d, async () => {
-                        try { const u = await post('directory/provision', { email: d.email }); selected.push(u); toast(t('item.directory_added'), 'ok'); savePeople(); } catch (e) { toast(errText(e), 'bad'); }
-                    }, d.department ? h('span.small.faint', d.department) : null))] : []));
-            }, 250));
-            clear(people, h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '10px' } }, selected.length ? selected.map((u) => h('span.chip', u.name, canEdit ? h('button.icon-btn', { type: 'button', style: { width: '20px', height: '20px' }, 'aria-label': t('common.remove'), on: { click: () => { selected = selected.filter((x) => x.id !== u.id); savePeople(); } } }, icon('x')) : null)) : h('span.small.faint', t('common.none'))),
-                canEdit ? search : null, results);
-        };
-        const savePeople = async () => { try { await put(`items/${id}/people`, { user_ids: selected.map((u) => u.id) }); drawPeople(); toast(t('common.saved'), 'ok'); } catch (e) { toast(errText(e), 'bad'); } };
-        mount(people, () => api(`items/${id}/people`), (r) => { selected = r.rows; setTimeout(drawPeople); return h('div'); });
+        people.append(peoplePicker({ endpoint: `items/${id}/people`, canEdit }));
         const loadShares = () => mount(shares, () => api(`items/${id}/shares`), (r) => (r.rows.length ? h('div.list', r.rows.map((s) => {
             const expired = new Date(s.expires_at) <= new Date();
             return h('div.list-item', icon('link'), h('div', { style: { flex: 1, minWidth: 0 } }, h('div', s.label || `#${s.id}`), h('div.small.muted', `${t('f.expires')}: ${fmtDateTime(s.expires_at)} · ${t('item.uses')}: ${fmtNum(s.uses)}`)),

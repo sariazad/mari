@@ -13,12 +13,29 @@ export function makePortal(app) {
     const live = (alias = 'i') => `${alias}.workflow = 'published' AND (${alias}.published_at IS NULL OR ${alias}.published_at <= ?) AND (${alias}.expires_at IS NULL OR ${alias}.expires_at > ?)`;
     const nowArgs = () => { const n = new Date().toISOString(); return [n, n]; };
     const listableLevels = (ctx) => (ctx.actor ? ['public', 'members'] : ['public']);
+    // ما أُسند للمستخدم: فيديو بعينه (أشخاص محددون)، مقرر هو فيه، أو قناة كاملة أُسندت له
+    const mineSql = (alias) => `((${alias}.access_level = 'people' AND EXISTS (SELECT 1 FROM item_people ip WHERE ip.item_id = ${alias}.id AND ip.user_id = ?))
+        OR (${alias}.access_level = 'course' AND ${alias}.course_code IS NOT NULL AND EXISTS (SELECT 1 FROM course_members cm WHERE cm.course_code = ${alias}.course_code AND cm.user_id = ?))
+        OR EXISTS (SELECT 1 FROM collection_people cp WHERE cp.collection_id = ${alias}.collection_id AND cp.user_id = ?))`;
 
-    /** شرط ما يظهر في القوائم والبحث: منشور ضمن نافذته، بمستوى عام (أو للمنسوبين لمن سجّل دخوله)، في مجموعة ظاهرة. */
+    /**
+     * شرط ما يظهر في القوائم والبحث: منشور ضمن نافذته، وإما عام/للمنسوبين في قناة ظاهرة،
+     * أو مُسند لهذا المستخدم (فيديو أو مقرر أو قناة) حتى لو كانت قناته مخفية.
+     */
     function listable(ctx, alias = 'i') {
         const lv = listableLevels(ctx);
-        return { sql: `${live(alias)} AND ${alias}.access_level IN (${lv.map(() => '?').join(',')}) AND c.listed = 1`, args: [...nowArgs(), ...lv] };
+        const open = `(${alias}.access_level IN (${lv.map(() => '?').join(',')}) AND c.listed = 1)`;
+        const uid = ctx.actor?.userId;
+        if (!uid) return { sql: `${live(alias)} AND ${open}`, args: [...nowArgs(), ...lv] };
+        return { sql: `${live(alias)} AND (${open} OR ${mineSql(alias)})`, args: [...nowArgs(), ...lv, uid, uid, uid] };
     }
+    /** المُسند للمستخدم فقط (لقسم «مُسند لك» في الرئيسية). */
+    function assigned(ctx, alias = 'i') {
+        const uid = ctx.actor?.userId;
+        if (!uid) return null;
+        return { sql: `${live(alias)} AND ${mineSql(alias)}`, args: [...nowArgs(), uid, uid, uid] };
+    }
+    const channelAssigned = (ctx, collectionId) => !!ctx.actor?.userId && !!one(db, 'SELECT 1 x FROM collection_people WHERE collection_id = ? AND user_id = ?', collectionId, ctx.actor.userId);
 
     function shareGrants(req) {
         try { return JSON.parse(Buffer.from(cookies(req)[SHARE_COOKIE] || '', 'base64url').toString('utf8') || '{}'); } catch { return {}; }
@@ -37,6 +54,7 @@ export function makePortal(app) {
         if (!isLive) return false;
         if (hasShare(ctx, item)) return true;
         const uid = ctx.actor?.userId;
+        if (uid && channelAssigned(ctx, item.collection_id)) return true;
         switch (item.access_level) {
             case 'public': return true;
             case 'members': return !!uid;
@@ -55,8 +73,9 @@ export function makePortal(app) {
         };
     }
 
-    function items(ctx, { where = '', args = [], order = 'COALESCE(i.published_at, i.updated_at) DESC', page = 1, size = 24, join = '' }) {
-        const L = listable(ctx);
+    function items(ctx, { where = '', args = [], order = 'COALESCE(i.published_at, i.updated_at) DESC', page = 1, size = 24, join = '', only = null }) {
+        const L = only === 'assigned' ? assigned(ctx) : listable(ctx);
+        if (!L) return { rows: [], total: 0, page: 1, size: 0 };
         const w = `WHERE ${L.sql}${where ? ` AND ${where}` : ''}`;
         const base = `FROM items i JOIN collections c ON c.id = i.collection_id ${join} ${w}`;
         size = Math.min(Math.max(Number(size) || 24, 1), 60);
@@ -65,7 +84,7 @@ export function makePortal(app) {
         return { rows: rows.map(card), total: one(db, `SELECT COUNT(*) n ${base}`, ...L.args, ...args).n, page, size };
     }
 
-    return { canView, listable, items, card, shareGrants, SHARE_COOKIE };
+    return { canView, listable, assigned, channelAssigned, items, card, shareGrants, SHARE_COOKIE };
 }
 
 export function registerPortal(r, app) {
@@ -85,20 +104,24 @@ export function registerPortal(r, app) {
 
     r.get('/api/public/home', { public: true, tag: 'portal', summary: 'الصفحة الرئيسية: تصميمها، القنوات، المميّز، وأحدث المواد' }, (ctx) => {
         const L = P.listable(ctx);
+        const uid = ctx.actor?.userId;
         const design = app.design.homeDesign();
         const collections = all(db, `SELECT c.id, c.slug, c.name_ar, c.name_en, c.description_ar, c.description_en, c.design,
             (SELECT COUNT(*) FROM items i WHERE i.collection_id = c.id AND ${L.sql}) items
-            FROM collections c WHERE c.listed = 1 ORDER BY c.sort, c.name_ar`, ...L.args).map(({ design: raw, ...c }) => {
+            , ${uid ? 'EXISTS (SELECT 1 FROM collection_people cp WHERE cp.collection_id = c.id AND cp.user_id = ?)' : '0'} assigned
+            FROM collections c WHERE c.listed = 1${uid ? ' OR EXISTS (SELECT 1 FROM collection_people cp2 WHERE cp2.collection_id = c.id AND cp2.user_id = ?)' : ''}
+            ORDER BY assigned DESC, c.sort, c.name_ar`, ...L.args, ...(uid ? [uid, uid] : [])).map(({ design: raw, ...c }) => {
             const cd = app.design.publicDesign(app.design.channelDesign({ design: raw }), `c${c.id}`);
-            return { ...c, theme: app.design.themeOf(cd), cover: cd.hero.cover, logo: cd.hero.logo, bg: cd.background };
+            return { ...c, assigned: !!c.assigned, theme: app.design.themeOf(cd), cover: cd.hero.cover, logo: cd.hero.logo, bg: cd.background };
         });
-        return { design: app.design.publicDesign(design, 'home'), collections, featured: featuredCard(ctx, design.featured.uid), latest: P.items(ctx, { size: design.grid.page_size, order: SORT_SQL[design.grid.sort] }).rows, signed_in: !!ctx.actor };
+        return { design: app.design.publicDesign(design, 'home'), collections, featured: featuredCard(ctx, design.featured.uid), latest: P.items(ctx, { size: design.grid.page_size, order: SORT_SQL[design.grid.sort] }).rows,
+            assigned: uid ? P.items(ctx, { only: 'assigned', size: 24 }) : null, signed_in: !!ctx.actor };
     });
 
     r.get('/api/public/collections/:slug', { public: true, tag: 'portal', summary: 'صفحة القناة: تصميمها وموادها (q للتصفية)' }, (ctx) => {
         const c = one(db, 'SELECT id, slug, name_ar, name_en, description_ar, description_en, listed, design FROM collections WHERE slug = ?', ctx.params.slug) || fail(404, 'not_found');
         // القناة المخفية يراها الفريق فقط (للمعاينة من المصمم)
-        if (!c.listed && !app.auth.can(ctx, 'collections', 'view', { collectionId: c.id })) fail(404, 'not_found');
+        if (!c.listed && !P.channelAssigned(ctx, c.id) && !app.auth.can(ctx, 'collections', 'view', { collectionId: c.id })) fail(404, 'not_found');
         const design = app.design.channelDesign(c);
         const q = String(ctx.query.q || '').trim();
         const where = ['i.collection_id = ?'];

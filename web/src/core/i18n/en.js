@@ -66,7 +66,7 @@ export default {
         tabs: { details: 'Metadata', files: 'Files', access: 'Access & sharing', history: 'History' },
         view_portal: 'View on portal', ai_suggest: 'Suggest a description with AI', ai_working: 'Generating a suggestion…', ai_review: 'Suggestion — review and edit, then save', ai_apply: 'Use suggestion', keywords: 'Keywords', from_directory: 'From the university directory', directory_added: 'Added from the directory', custom: '{Coll} fields', no_custom: 'This {coll} has no custom fields', move_to: { draft: 'Back to draft', in_review: 'Send for review', approved: 'Approve', published: 'Publish' },
         confirm_published: 'The {item} will appear on the portal according to its access level. Continue?', confirm_draft: 'The {item} will be hidden from the portal and returned to draft. Continue?', delete_confirm: 'The {item} will be permanently deleted. Continue?',
-        people: 'Allowed people', people_hint: 'Used when the access level is “Specific people”.', add_person: 'Search by name or email…', shares: 'Share links', shares_hint: 'An expiring link that opens the {item} for whoever holds it, even without signing in.',
+        people: 'Allowed people', people_hint: 'With the “Specific people” access level, these people see the {item} once published, under “Assigned to you” on the home page.', add_person: 'Search by name or email…', shares: 'Share links', shares_hint: 'An expiring link that opens the {item} for whoever holds it, even without signing in.',
         new_share: 'Create link', share_label: 'Link description (optional)', share_created: 'Copy the link now — it will not be shown again.', revoke: 'Revoke', revoked: 'Revoked', expired: 'Expired', uses: 'Opens',
         no_shares: 'No links', no_history: 'No history', access_now: 'Current access level: {x}', change_access: 'Change the access level from the Metadata tab.', course_hint: 'Visible to students enrolled in {c}.',
     },
@@ -80,7 +80,7 @@ export default {
     coll: {
         subtitle: 'Each {coll} has its own fields, default access level and page design', new: 'New {coll}', empty: 'No {colls}', items_n: '{n} {items}', fields_n: '{n} fields', schema: 'Custom fields',
         schema_hint: 'Extra fields shown on every {item} in this {coll} and included in search. Keys use lowercase English (e.g. tape_format).', add_field: 'Add field', options_hint: 'Separate options with commas',
-        move_up: 'Move up', move_down: 'Move down', delete_confirm: 'The {coll} will be deleted. Continue?', design: 'Page design', open_page: 'Open the page on the portal',
+        move_up: 'Move up', move_down: 'Move down', delete_confirm: 'The {coll} will be deleted. Continue?', design: 'Page design', open_page: 'Open the page on the portal', people: 'Assign to people', people_hint: 'People you add here see this {coll} on the home page even if it is hidden, and every {item} published in it under “Assigned to you”, whatever its access level.',
     },
     pipe: {
         subtitle: 'Every file goes through: probe → transcode → package → thumbnails → ready', tab_active: 'In progress', tab_failed: 'Failed', tab_ready: 'Ready', tab_all: 'All',
@@ -195,7 +195,7 @@ export default {
         share_expired: 'The share link has expired or was revoked.', parts: 'Parts', about: 'About', catalog: 'Catalog number', published: 'Published', collection: '{Coll}', edit: 'Edit in dashboard',
         preview_mode: 'Preview: this {item} is not published ({x}) and is visible to staff only.', load_more: 'Load more', footer: 'King Saud University', quality: 'Quality', auto: 'Auto', no_video: 'No playable file yet.',
         player_error: 'The video could not be played', captions: 'Captions', copy_link: 'Copy link',
-        all_items: 'All {items}', about_channel: 'About this {coll}', featured: 'Featured', watch: 'Watch now', channels_n: '{n} {colls}',
+        all_items: 'All {items}', assigned: 'Assigned to you', assigned_badge: 'Assigned to you', about_channel: 'About this {coll}', featured: 'Featured', watch: 'Watch now', channels_n: '{n} {colls}',
     },
     terms: {
         title: 'What do we call the content?', subtitle: 'Choose the two core terms: the container (channel, collection, library…) and the item inside it (video, record, item…). Every text in the dashboard, portal and messages updates instantly.',
@@ -230,7 +230,7 @@ export default {
         hover: 'On hover', hover_lift: 'Lift', hover_zoom: 'Zoom', hover_glow: 'Glow', hover_none: 'None', title_lines: 'Title lines',
         show_duration: 'Duration', show_date: 'Publish date', show_catalog: 'Catalog number', show_channel: '{Coll} name',
         sections_hint: 'Drag to reorder; use the switch to show or hide a section.', move_up: 'Move up', move_down: 'Move down',
-        sec_about: 'About the {coll}', sec_featured: 'Featured {item}', sec_custom: 'Custom section', sec_grid: 'All {items}', sec_hero: 'Cover & search', sec_channels: '{Colls}', sec_latest: 'Latest {items}',
+        sec_about: 'About the {coll}', sec_featured: 'Featured {item}', sec_custom: 'Custom section', sec_grid: 'All {items}', sec_hero: 'Cover & search', sec_channels: '{Colls}', sec_latest: 'Latest {items}', sec_assigned: 'Assigned to you (signed-in users)',
         featured_item: 'Choose the {item}', featured_none: '— None —', featured_empty: 'No {items} yet.', section_title: 'Section title',
         channels_style: 'Display', channels_tiles: 'Tiles', channels_covers: 'Covers', channels_chips: 'Chips',
         sort: 'Order', sort_newest: 'Newest', sort_oldest: 'Oldest', sort_title: 'Title', sort_catalog: 'Catalog number', page_size: 'Per page',

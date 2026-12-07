@@ -115,3 +115,4 @@
     .pg-grid.s-list .pg-card { grid-template-columns: 120px 1fr; gap: 10px; }
     .pg-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 16px 12px; }
 }
+.pg-mine { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: 8px; padding: 1px 8px; border-radius: 99px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--text); font-size: 11.5px; font-weight: 600; } .pg-mine svg { width: 12px; height: 12px; }

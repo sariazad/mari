@@ -108,6 +108,15 @@ CREATE TABLE IF NOT EXISTS item_people (
     PRIMARY KEY (item_id, user_id)
 );
 
+-- إسناد قناة لأشخاص: يرون القناة (حتى لو مخفية) وكل ما يُنشر فيها، في البوابة والبحث
+CREATE TABLE IF NOT EXISTS collection_people (
+    collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (collection_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_collection_people_user ON collection_people(user_id);
+CREATE INDEX IF NOT EXISTS idx_item_people_user ON item_people(user_id);
+
 CREATE TABLE IF NOT EXISTS course_members (
     course_code TEXT NOT NULL,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

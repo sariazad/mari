@@ -150,14 +150,14 @@ if (Get-Command nfsadmin -ErrorAction SilentlyContinue) { nfsadmin client stop |
     say('service: mari started');
 
     // أوامر مساعدة: mari.cmd (admin / reset-password / backup / restart / logs) والنسخ الاحتياطي اليومي
-    fs.writeFileSync(path.join(APP, 'mari.cmd'), `@echo off\r\nsetlocal\r\nset "MARI_CONFIG=${envFile}"\r\nset "NODE_NO_WARNINGS=1"\r\nif /i "%~1"=="restart" ( "${SVC}" restart & goto :eof )\r\nif /i "%~1"=="status" ( "${SVC}" status & goto :eof )\r\nif /i "%~1"=="logs" ( powershell -NoProfile -Command "Get-Content -Tail 100 -Wait '${path.join(dataDir, 'logs', 'mari.out.log')}'" & goto :eof )\r\n"${NODE}" "${path.join(APP, 'app', 'server', 'cli.js')}" %*\r\n`);
+    fs.writeFileSync(path.join(APP, 'mari.cmd'), `@echo off\r\nsetlocal\r\nset "MARI_CONFIG=${envFile}"\r\nset "NODE_NO_WARNINGS=1"\r\nif /i "%~1"=="restart" ( "${SVC}" restart & goto :eof )\r\nif /i "%~1"=="status" ( "${SVC}" status & goto :eof )\r\nif /i "%~1"=="logs" ( powershell -NoProfile -Command "Get-Content -Tail 100 -Wait '${path.join(dataDir, 'logs', 'mari-service.out.log')}'" & goto :eof )\r\n"${NODE}" "${path.join(APP, 'app', 'server', 'cli.js')}" %*\r\n`);
     fs.writeFileSync(path.join(APP, 'mari-backup.cmd'), `@echo off\r\nset "MARI_CONFIG=${envFile}"\r\nset "NODE_NO_WARNINGS=1"\r\n"${NODE}" "${path.join(APP, 'app', 'server', 'cli.js')}" backup "${path.join(dataDir, 'backups')}" 14 >> "${path.join(dataDir, 'logs', 'backup.log')}" 2>&1\r\n`);
     sh('schtasks', ['/Create', '/F', '/TN', 'Mari Backup', '/SC', 'DAILY', '/ST', '02:30', '/RU', 'SYSTEM', '/RL', 'HIGHEST', '/TR', `"${path.join(APP, 'mari-backup.cmd')}"`]);
     say('backup: daily 02:30 → backups (keep 14)');
 
     const ok = await health(port, tls);
     if (!ok) {
-        const log = path.join(dataDir, 'logs', 'mari.err.log');
+        const log = path.join(dataDir, 'logs', 'mari-service.err.log');
         throw new Error(`Mar'i did not start on port ${port}. ${fs.existsSync(log) ? fs.readFileSync(log, 'utf8').slice(-1500) : ''}`);
     }
     say(`running: ${env.PUBLIC_URL}`);

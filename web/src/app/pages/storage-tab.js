@@ -99,6 +99,8 @@ export function storageTab({ root, canEdit, ws, info }) {
             form = { ...st.settings, ...(r.switched ? form : {}) };
             fieldErrors = {};
             toast(r.switched ? t('storage.switch_started') : t('common.saved'), 'ok');
+            // التحويل دون مزامنة يكتمل غالباً قبل وصول الرد، فنحدّث الحالة فوراً بدل انتظار الدورة التالية
+            if (r.switched) setTimeout(refreshNow, 700);
         } catch (e) {
             if (e.body?.steps) testResult = { ok: false, steps: e.body.steps };
             if (e.errors?.length) fieldErrors = Object.fromEntries(e.errors.map((x) => [x.field, x.code]));
@@ -144,7 +146,8 @@ export function storageTab({ root, canEdit, ws, info }) {
         drawStatus();
     }
     // تحديث دوري خفيف أثناء المزامنة (احتياطاً لو انقطع الاتصال اللحظي)
-    const poll = setInterval(async () => { if (st?.paused) { try { const n = await api('storage'); const was = st.paused; st = n; drawStatus(); if (was && !st.paused) { form = { ...st.settings }; drawForm(); } } catch { /* */ } } }, 4000);
+    async function refreshNow() { try { const n = await api('storage'); const was = st.paused; st = n; drawStatus(); if (was && !st.paused) { form = { ...st.settings }; drawForm(); } } catch { /* */ } }
+    const poll = setInterval(() => { if (st?.paused) refreshNow(); }, 4000);
     load().catch((e) => clear(box, h('div.hint-box.bad', icon('alert'), errText(e))));
     return () => { off?.(); clearInterval(poll); };
 }

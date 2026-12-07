@@ -166,7 +166,7 @@ export function renderHome(main, data, rawDesign, { go, branding, notice }) {
         icon('search'), h('input', { type: 'search', name: 'q', placeholder: t('portal.search'), 'aria-label': t('portal.search') }), h('button', { type: 'submit' }, t('common.search')));
     const chColor = (c) => c.theme?.primary || 'var(--primary)';
     const channelEl = (c) => {
-        const n = d.channels.show_count ? h('div.small.muted', t('portal.items_n', { n: fmtNum(c.items) })) : null;
+        const n = h('div.small.muted', d.channels.show_count ? t('portal.items_n', { n: fmtNum(c.items) }) : null, c.assigned ? h('span.pg-mine', icon('user'), t('portal.assigned_badge')) : null);
         if (d.channels.style === 'chips') return h('a.pg-ch-chip.rv', { href: `/c/${c.slug}`, style: { '--ch': chColor(c) } }, h('i'), pick(c, 'name'), d.channels.show_count ? h('span', fmtNum(c.items)) : null);
         if (d.channels.style === 'covers') {
             const bgImg = c.cover || (c.bg?.kind === 'image' ? c.bg.image : null);
@@ -179,6 +179,8 @@ export function renderHome(main, data, rawDesign, { go, branding, notice }) {
         hero: () => hero(d, { title: pick(d.hero, 'title') || pick(branding, 'tagline') || t('portal.hero'), tagline: pick(d.hero, 'tagline') || t('portal.hero_sub'),
             chips: d.hero.show_count ? [t('portal.channels_n', { n: fmtNum(data.collections.length) }), t('portal.items_n', { n: fmtNum(total) })] : [], search: d.hero.show_search ? search : null }),
         channels: () => (data.collections.length ? h('section.pg-sec', secHead(t('portal.collections')), h('div', { class: `pg-channels st-${d.channels.style}` }, data.collections.map(channelEl))) : null),
+        // «مُسند لك»: الفيديوهات المسندة للمستخدم بعينه أو من قنوات أُسندت له (يظهر لمن سجّل دخوله فقط)
+        assigned: () => (data.assigned?.rows?.length ? h('section.pg-sec.pg-assigned', secHead(t('portal.assigned'), h('span.muted.small', t('portal.items_n', { n: fmtNum(data.assigned.total) }))), grid(data.assigned.rows, d.cards)) : null),
         featured: () => featuredSec(d, data.featured),
         latest: () => h('section.pg-sec', secHead(pick(d.grid, 'title') || t('portal.latest')), data.latest.length ? grid(data.latest, d.cards) : h('div.p-empty', icon('film'), h('div', t('portal.empty')))),
         custom: () => customSec(d),
